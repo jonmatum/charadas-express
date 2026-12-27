@@ -29,11 +29,16 @@ const worker=`'use strict';
 const PREFIX='charadas-pwa-next:'+self.registration.scope+':';
 const CACHE=PREFIX+${JSON.stringify(revision)};
 const FILES=${JSON.stringify(files.map(f=>'./'+f))};
+const SCOPE=new URL(self.registration.scope);
+const ASSETS=new Set(FILES.map(file=>new URL(file,SCOPE).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url);
  if(req.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+ // A root-scoped worker must not answer navigation or assets from isolated preview paths.
+ const shell=url.pathname===SCOPE.pathname||url.pathname===new URL('index.html',SCOPE).pathname;
+ if(req.mode==='navigate'?!shell:!ASSETS.has(url.href))return;
  event.respondWith(caches.open(CACHE).then(async cache=>{
    if(req.mode==='navigate')return (await cache.match('./index.html'))||fetch(req);
    const hit=await cache.match(req);if(hit)return hit;

@@ -113,6 +113,17 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  await page.getByRole('button',{name:'Ver resultado'}).click();
  await page.getByText('Clasificación final',{exact:true}).waitFor();
  console.log('PWA offline reload retained match and cached application shell');
+ // The root service worker must not return the app shell for unrelated
+ // nested preview routes. Restore connectivity and verify network 404.
+ await page.context().setOffline(false);
+ const nested=await page.goto('http://127.0.0.1:'+server.address().port+base+'/not-a-game-route/',{waitUntil:'networkidle'});
+ assert.equal(nested.status(),404,'Parent PWA intercepted a nested site');
+ await page.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
+ await page.getByRole('button',{name:'Ver resultado'}).click();
+ await page.getByText('Clasificación final',{exact:true}).waitFor();
+ await page.context().setOffline(true);
+ console.log('Service worker does not intercept unrelated child navigation');
+
  await page.getByRole('button',{name:'Nueva partida'}).click();
  await page.getByText('Rápida',{exact:true}).click();await page.getByText('Personalizada',{exact:true}).click();
  const long1='W'.repeat(100),long2='Construir un castillo de arena gigantesco con una pala y un balde en la playa';
@@ -181,5 +192,12 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  await deniedPage.getByRole('button',{name:'Acerté'}).click();await deniedPage.getByText('Correcto',{exact:true}).waitFor();
  console.log('Denied permission falls back to working manual controls');
  await deniedPage.close();
+ const installPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await installPage.addInitScript(()=>{window.installedCalled=0;Object.defineProperty(navigator,'install',{value:()=>{window.installedCalled++;return Promise.resolve({installed:true})}})});
+ await installPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
+ await installPage.getByRole('button',{name:'Instalar aplicación'}).click();
+ assert.equal(await installPage.evaluate(()=>window.installedCalled),1);
+ console.log('Browser-supported install API runs from button tap');
+ await installPage.close();
  await browser.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1)})
