@@ -38,6 +38,12 @@
           "enableBackgroundPlayback": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8bc2684f-c564-42d5-8b65-b178f53bca3d"
+      }
+    },
+    "owner": "jonmatum"
   }
 }
