@@ -154,6 +154,12 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
    await sensorPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
    await setup();await sensorPage.getByText('Listos…',{exact:true}).waitFor();
    await samples(0,8);await sensorPage.getByText('Abajo',{exact:true}).waitFor();
+   for(const [w,h] of [[568,320],[667,250],[844,390],[1024,768]]){
+     await sensorPage.setViewportSize({width:w,height:h});await sensorPage.waitForTimeout(70);
+     const word=await sensorPage.getByText('Abajo',{exact:true}).boundingBox(),btn=await sensorPage.getByRole('button',{name:'Jugar con botones'}).boundingBox();
+     assert.ok(word.height>=35&&btn.y>=0&&btn.y+btn.height<=h+1,'Calibration UI too small '+w+'x'+h);
+   }
+   await sensorPage.setViewportSize({width:844,height:390});await samples(0,8);
    await samples(35,5);await sensorPage.getByText('Arriba',{exact:true}).waitFor();
    await samples(0,8);await samples(-35,5);await samples(0,8);
    await sensorPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
