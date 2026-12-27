@@ -6,8 +6,8 @@ Proyecto Expo / React Native para jugar charadas en familia. La PWA existente pe
 
 - Una sola pantalla y varios jugadores: modo rápido o 2–12 equipos, 1–10 rondas y clasificación final. Nombres y puntuación guardados localmente.
 - 300+ palabras originales en español, categorías tradicionales y tarjetas personalizadas.
-- Orientación horizontal durante la ronda y restauración al salir cuando es compatible.
-- Inclinación nativa a partir del vector gravedad en el eje perpendicular a la pantalla. Prueba guiada aprende el sentido del movimiento; no se anota mientras únicamente se gira el teléfono dentro del plano de la pantalla. Botones de respaldo siempre disponibles.
+- Aplicación nativa configurada en horizontal. Pantalla de juego bloqueada si se gira a vertical: espera alineación y pausa el tiempo hasta volver a horizontal.
+- Inclinación nativa a partir de la gravedad aislada de la aceleración de la mano. Pantalla hacia el suelo = acierto (+Z), pantalla hacia el cielo = pasar (−Z). Alineación estable, umbrales de inclinación y retorno al centro; los gestos en vertical, giros dentro del plano y picos breves se rechazan. Botones de respaldo disponibles en horizontal.
 - Efectos de sonido originales, pregrabados localmente y reproducidos con Expo Audio; control de silencio, vibración opcional. No requiere micrófono.
 - Interfaz sin emojis: iconos vectoriales, áreas seguras, tamaños táctiles, tipografía y etiquetas de accesibilidad.
 
@@ -62,7 +62,7 @@ npm run bundle:ios
 npm run bundle:android
 ```
 
-Los tests de Node cubren rotación justa de hasta 12 equipos, mazos aleatorios, puntuación, doble finalización, prueba guiada y gestos simulados para ambos lados del horizontal y postura vertical. La exportación de Expo valida el bundle JavaScript y recursos nativos, no ejecuta ni firma una aplicación iOS/Android. El [informe de QA](docs/QA.md) documenta los resultados y la cobertura real. Para repetir las pruebas del render React Native Web:
+Los tests de Node cubren rotación justa de hasta 12 equipos, mazos aleatorios, puntuación, doble finalización, prueba guiada y gestos simulados para ambos lados del horizontal, con rechazo de postura vertical, inclinaciones rápidas, cambios de lado y aceleración de la mano. La exportación de Expo valida el bundle JavaScript y recursos nativos, no ejecuta ni firma una aplicación iOS/Android. El [informe de QA](docs/QA.md) documenta los resultados y la cobertura real. Para repetir las pruebas del render React Native Web:
 
 ```sh
 npx playwright install chromium
@@ -74,7 +74,7 @@ El script prueba el export web local y genera capturas en `qa-output/`; no requi
 
 ### Checklist de dispositivo real
 
-- [ ] Abrir la app en iPhone: inicio vertical, editar 12 equipos, elegir mazo y tiempo.
+- [ ] Abrir la app en iPhone: inicio horizontal, editar 12 equipos, elegir mazo y tiempo. Si el sistema impide rotar la interfaz, indicar cómo desbloquearla.
 - [ ] Probar movimiento: obtener las tres confirmaciones (centro, abajo, arriba), sostener el dispositivo horizontal en ambos lados, sin puntos cuando solo se rota el teléfono en su plano.
 - [ ] Iniciar ronda: tamaño de palabra, botones, notch, temporizador y estado de orientación; probar textos largos, incluyendo tamaño de teléfono pequeño.
 - [ ] Escuchar cuenta regresiva, acierto, pase, fin y prueba de sonido tanto con el interruptor de sonido en iOS normal como en silencio; confirmar que silencio dentro de la app no reproduce efectos.

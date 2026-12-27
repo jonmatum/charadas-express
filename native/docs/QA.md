@@ -50,3 +50,14 @@ El tester web sirve el export local por loopback y genera capturas en `qa-output
 - Evaluar los reportes de PWA en [#1](https://github.com/jonmatum/charadas-express/issues/1) separadamente. No afirmar que el problema de Safari está resuelto hasta reproducirlo.
 
 **Estado:** código listo para revisión y piloto local. No declarar aceptación física hasta cumplir el checklist [#4](https://github.com/jonmatum/charadas-express/issues/4).
+
+## Segunda iteración: inclinación horizontal (27 de diciembre de 2026)
+
+El piloto iOS de Expo Go abrió en el dispositivo real del propietario y él confirmó que el sonido funcionaba. Reportó que la inclinación horizontal era imprecisa; solicitó mantener el juego siempre horizontal.
+
+- Referencia funcional: [Guessly, documentación pública](https://play.google.com/store/apps/details?id=io.smakapps.guessly): teléfono frente a la frente, pantalla hacia el grupo; abajo acierto, arriba pasar.
+- Verificación de `expo-sensors@58.0.5`: iOS publica Core Motion `userAcceleration + gravity`, y Android ajusta el signo del acelerómetro respecto a la gravedad. El eje +Z corresponde a pantalla hacia el suelo en reposo. Se corrige el signo previo, se resta aceleración de la mano cuando es válida y se comprueba el vector de gravedad.
+- 22° de desplazamiento desde centro, umbral absoluto mínimo de 15°, permanencia de 60 ms con más de una lectura y retorno neutro estable de 120 ms; bloqueo de 280 ms (el feedback de la app controla el siguiente registro). Ambos lados horizontales, mismo sentido. La calibración confirma los gestos en su orden y nunca invierte la asignación.
+- La rotación vertical sostenida en sensores pausa la ronda; la ventana vertical pausa/impide arrancar aún si el sistema no permite cambiar orientación. El contador no empieza hasta tener horizontal y centro estable cuando hay sensor. Sin sensor siguen disponibles los controles manuales en horizontal.
+- 16 pruebas unitarias; validación de dependencias Expo; exportaciones iOS, Android y web; comprobación web de bloqueo vertical, pausa y reanudación al rotar, seis viewports de preparación y cuatro de juego, turnos, empate, almacenamiento, sonido/mute y tarjetas largas. No confundir simulación de vectores o web con aceptación física de iPhone.
+- Pendiente en dispositivo: probar ambos lados horizontales, acierto/pase rápido, cambios de orientación, retorno al centro, sin falsos positivos por sacudidas, y confirmar audio después de la actualización. TestFlight todavía requiere membresía activa.
