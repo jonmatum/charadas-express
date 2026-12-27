@@ -32,3 +32,9 @@ El audio web utiliza un solo AudioContext iniciado con un toque (requisito de Sa
 5. Repetir Android Chrome si está disponible. Solo después de aceptar, considerar reemplazar la raíz de Pages.
 
 No requiere membresía Apple, cuentas Expo de jugadores ni un build nativo firmado.
+
+## Corrección de calibración por dispositivo (27 de diciembre)
+
+El propietario probó Safari físico y reportó que arriba/abajo aparecían invertidos. El estándar de navegador no basta para asumir la polaridad real. La PWA ahora exige una única secuencia guiada de centro, pantalla al suelo, centro y pantalla al cielo para cada fuente de sensor antes de aceptar gestos. Guarda solo el signo ±1 localmente. Nunca puntúa una fuente sin calibrar y conserva fallback manual. La app nativa mantiene su mapeo original.
+
+QA: 22 tests, Chromium E2E con ambas polaridades de eventos DeviceMotion reales despachados al DOM, calibración inicial y reapertura persistente, además de las pruebas offline, orientación, sonido, equipos y acceso denegado. Verificar nuevamente en el iPhone del propietario. El preview corregido usa el scope independiente `https://jonmatum.github.io/charadas-express/preview-v2/` para impedir que el service worker del primer preview devuelva código antiguo.
