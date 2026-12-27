@@ -5,9 +5,9 @@ Juego web familiar de charadas en español. Pon el teléfono en horizontal sobre
 ## Jugar
 
 - Selecciona una categoría (o crea tu propio mazo), duración y controles.
-- En un dispositivo compatible, pulsa «Activar y probar inclinación» y permite acceso al movimiento. En iPhone, abre la URL directamente en Safari si el navegador interno de otra app no transmite los sensores. Inclina la pantalla hacia abajo para acertar o hacia arriba para pasar y vuelve al centro. El modo invertido adapta dispositivos con signos del sensor distintos.
+- En un dispositivo compatible, pulsa «Activar y probar inclinación», permite acceso al movimiento, sostén el teléfono vertical y comprueba que los tres indicadores (centro, abajo y arriba) se marcan. En iPhone, abre la URL directamente en Safari si el navegador interno de otra app no transmite los sensores. Inclina la pantalla hacia abajo para acertar o hacia arriba para pasar y vuelve al centro. El modo invertido adapta dispositivos con signos del sensor distintos.
 - Los botones siempre funcionan y las flechas del teclado son una alternativa.
-- Consulta los resultados al acabar la ronda.
+- Consulta los resultados al acabar la ronda. Hay efectos sonoros diferentes para el conteo, aciertos, pases y fin de tiempo; se pueden silenciar en cualquier momento.
 
 Las palabras son originales y se barajan sin repeticiones durante la ronda. No hay registro, anuncios ni servidor. La app es estática, usa rutas relativas y puede funcionar sin conexión después de una primera carga HTTPS. El acceso a los sensores depende del navegador y del dispositivo.
 

@@ -77,3 +77,24 @@ test('install manifest has correct native icon sizes and offline assets',()=>{
     assert.ok(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8').includes(icon.src));
   }
 });
+test('guided physical-motion check uses the same gesture locks as gameplay',async()=>{
+  const h=harness();h.element('motionMode').value='motion';await h.run('testMotion()');
+  const sample=(z)=>h.run('motionHandler({accelerationIncludingGravity:{x:9,y:0,z:'+z+'}})');
+  for(let i=0;i<6;i++){sample(0);h.advance(70)}
+  assert.equal(h.run('testResults.center'),true);
+  for(let i=0;i<7;i++){sample(-7);h.advance(70)}
+  assert.equal(h.run('testResults.down'),true);assert.equal(h.run('testResults.up'),false);
+  for(let i=0;i<10;i++){sample(7);h.advance(70)} // Must return center before second gesture.
+  assert.equal(h.run('testResults.up'),false);
+  for(let i=0;i<8;i++){sample(0);h.advance(70)}for(let i=0;i<6;i++){sample(7);h.advance(70)}
+  assert.equal(h.run('testResults.up'),true);assert.match(h.element('sensorStatus').textContent,/Prueba completa/);
+  assert.equal(h.run('records.length'),0);assert.equal(h.run('phase'),'home');
+});
+test('sound cues are distinct, unlock on user action and respect mute',async()=>{
+  const h=harness();
+  h.run("var frequencies=[];window.AudioContext=class{constructor(){this.state='running';this.currentTime=0;this.destination={}}createOscillator(){return {frequency:{setValueAtTime(v){frequencies.push(v)},exponentialRampToValueAtTime(){}},connect(){},start(){},stop(){},disconnect(){}}}createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}}}}");
+  h.run("unlockAudio();playSfx('correct');playSfx('passed');playSfx('time')");
+  assert.equal(h.run('new Set(frequencies).size'),3);
+  h.run("toggleSound();playSfx('correct')");assert.equal(h.run('frequencies.length'),3);
+  assert.equal(h.element('soundToggle').attributes['aria-pressed'],'false');
+});
