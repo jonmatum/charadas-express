@@ -1,0 +1,1 @@
+{"name":"Charadas Express","short_name":"Charadas","description":"Adivina palabras con amigos y familia.","lang":"es","start_url":"./","scope":"./","display":"standalone","background_color":"#14152b","theme_color":"#14152b","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
