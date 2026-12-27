@@ -10,6 +10,8 @@ import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import decks from './src/decks.json';
+import { requestBrowserMotion, subscribeBrowserMotion, browserCalibrationStep, browserGestureResult, readBrowserProfile, saveBrowserDirection } from './src/browser-motion.mjs';
+import { createBrowserAudio } from './src/browser-audio.mjs';
 import { TEAM_COLORS, createMatch, startTurn, markCard, finishTurn, turnInfo, leaderboard, formatTime, wordFontSize, validateSavedMatch } from './src/game.mjs';
 import { newTiltState, processTilt, calibrationStep, classify, gravityVector, canStartLandscape, portraitHold } from './src/tilt.mjs';
 
@@ -38,7 +40,7 @@ function Toggle({title,description,value,onChange,icon}){
  return <View style={styles.toggle}><View style={styles.toggleIcon}><FIcon name={icon} color={C.accent} size={20}/></View><View style={styles.toggleCopy}><Text style={styles.textStrong}>{title}</Text>{description&&<Text style={styles.small}>{description}</Text>}</View><Switch accessibilityLabel={title} value={value} onValueChange={onChange} trackColor={{false:C.line,true:'#5A4EB3'}} thumbColor={value?C.accent:'#CED0E1'}/></View>
 }
 function KeepOn(){useKeepAwake(undefined,{suppressDeactivateWarnings:true});return null}
-function useEffects(){
+function useNativeEffects(){
  const count=useAudioPlayer(require('./assets/sfx/count.wav'),{downloadFirst:true});
  const start=useAudioPlayer(require('./assets/sfx/start.wav'),{downloadFirst:true});
  const correct=useAudioPlayer(require('./assets/sfx/correct.wav'),{downloadFirst:true});
@@ -47,6 +49,8 @@ function useEffects(){
  const tick=useAudioPlayer(require('./assets/sfx/tick.wav'),{downloadFirst:true});
  return useCallback(kind=>{const player={count,start,correct,pass,end,tick}[kind];if(player){try{player.volume=.95;player.seekTo(0).catch(()=>{}).then(()=>{try{player.play()}catch{}})}catch{}}},[count,start,correct,pass,end,tick]);
 }
+const browserAudio=platformNative?null:createBrowserAudio();
+const useEffects=platformNative?useNativeEffects:()=>useCallback(kind=>browserAudio.play(kind),[]);
 function useStorage(){
  const [ready,setReady]=useState(false),[saved,setSaved]=useState(null),[prefs,setPrefs]=useState({sound:true,motion:true,haptics:true});
  useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(SAVE_KEY),AsyncStorage.getItem(PREF_KEY)]).then(([m,q])=>{
@@ -66,10 +70,13 @@ function AppContent(){
  const storage=useStorage();
  const playSound=useEffects();
  const [screen,setScreen]=useState('home'),[phase,setPhaseState]=useState('idle');
+ const [installPrompt,setInstallPrompt]=useState(null),[installGuide,setInstallGuide]=useState(false),[offlineReady,setOfflineReady]=useState(false);
+ useEffect(()=>{if(platformNative)return;const prompt=e=>{e.preventDefault();setInstallPrompt(e)};const installed=()=>{setInstallPrompt(null);setInstallGuide(false)};window.addEventListener('beforeinstallprompt',prompt);window.addEventListener('appinstalled',installed);let active=true;const sw=navigator.serviceWorker;const checkOffline=async()=>{try{const reg=await sw?.getRegistration(window.location.href);if(active){const scope=new URL('./',window.location.href).href;const keys=await window.caches?.keys()||[];setOfflineReady(!!reg?.active&&!!sw.controller&&!reg.installing&&!reg.waiting&&reg.scope===scope&&keys.some(key=>key.startsWith('charadas-pwa-next:'+scope+':')))}}catch{}};checkOffline();sw?.addEventListener('controllerchange',checkOffline);sw?.ready.then(checkOffline).catch(()=>{});return()=>{active=false;sw?.removeEventListener('controllerchange',checkOffline);window.removeEventListener('beforeinstallprompt',prompt);window.removeEventListener('appinstalled',installed)}},[]);
  const phaseRef=useRef('idle'),[mode,setMode]=useState('teams'),[names,setNames]=useState(['Equipo 1','Equipo 2']);
  const [rounds,setRounds]=useState(3),[duration,setDuration]=useState(60),[category,setCategory]=useState('mix'),[custom,setCustom]=useState('');
  const [match,setMatch]=useState(null),matchRef=useRef(null),[turn,setTurn]=useState(null),turnRef=useRef(null);
  const [seconds,setSeconds]=useState(60),[countdown,setCountdown]=useState(3),[feedback,setFeedback]=useState(null),[notice,setNotice]=useState('');
+ const [webDirectionReady,setWebDirectionReady]=useState(platformNative),webSourceRef=useRef(''),webProfileRef=useRef(platformNative?{}:readBrowserProfile());
  const [sensorStatus,setSensorStatus]=useState('idle'),[sensorOn,setSensorOn]=useState(false),[positionReady,setPositionReady]=useState(false),[physicalPortrait,setPhysicalPortrait]=useState(false),[calibration,setCalibration]=useState(noCalibration());
  const portraitSinceRef=useRef(null),calibrationRef=useRef(noCalibration()),tiltRef=useRef(newTiltState()),prefsRef=useRef(storage.prefs);
  const [returnScreen,setReturnScreen]=useState('home');
@@ -77,7 +84,7 @@ function AppContent(){
  const [wordBox,setWordBox]=useState({width:width-36,height:Math.max(110,height-180)});
  useEffect(()=>{prefsRef.current=storage.prefs},[storage.prefs]);
  const sound=useCallback(kind=>{if(prefsRef.current.sound)playSound(kind)},[playSound]);
- function buzz(kind){if(!prefsRef.current.haptics||!platformNative)return;try{(kind==='correct'?Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success):Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(()=>{})}catch{}}
+ function buzz(kind){if(!prefsRef.current.haptics)return;if(!platformNative){try{navigator.vibrate?.(kind==='correct'?45:25)}catch{}return}try{(kind==='correct'?Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success):Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(()=>{})}catch{}}
  const setPhase=value=>{phaseRef.current=value;setPhaseState(value)};
  const setMatchData=value=>{matchRef.current=value;setMatch(value);storage.persistMatch(value)};
  const setTurnData=value=>{turnRef.current=value;setTurn(value)};
@@ -86,32 +93,37 @@ function AppContent(){
  async function restoreOrientation(){if(!platformNative)return;try{await ScreenOrientation.unlockAsync()}catch{}}
  useEffect(()=>{setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:false}).catch(()=>{});return()=>{clearClock();clearTimeout(sensorTimerRef.current);restoreOrientation()}},[]);
  async function motionPermission(){
-   if(!prefsRef.current.motion||!platformNative){setSensorStatus('buttons');return false}
+   if(!prefsRef.current.motion){setSensorStatus('buttons');return false}
+   if(!platformNative){setSensorStatus('checking');const status=await requestBrowserMotion();setSensorStatus(status);return status==='waiting'}
    try{setSensorStatus('checking');const permission=await DeviceMotion.requestPermissionsAsync();if(!permission.granted){setSensorStatus('denied');return false}if(!(await DeviceMotion.isAvailableAsync())){setSensorStatus('unavailable');return false}setSensorStatus('waiting');return true}catch{setSensorStatus('unavailable');return false}
  }
  function startSensorTimeout(){clearTimeout(sensorTimerRef.current);sensorTimerRef.current=setTimeout(()=>setSensorStatus(s=>s==='waiting'?'unavailable':s),3000)}
  useEffect(()=>{
    if(!sensorOn||!['round','calibration'].includes(screen))return;
    let seen=false;let subscription;tiltRef.current=newTiltState();
-   try{DeviceMotion.setUpdateInterval(40);subscription=DeviceMotion.addListener(event=>{
+   function onVector(vector,reset=false,source='native'){
+     const firstWebCalibration=!platformNative&&screen==='round'&&phaseRef.current==='aligning'&&!webProfileRef.current[source];
+     if(!platformNative){webSourceRef.current=source;setWebDirectionReady([1,-1].includes(webProfileRef.current[source]));}
+     if(reset){tiltRef.current=newTiltState();portraitSinceRef.current=null;setPositionReady(false);if(screen==='calibration'||firstWebCalibration){calibrationRef.current=noCalibration();setCalibration(noCalibration())}}
      if(screen==='round'&&!['aligning','countdown','play','paused'].includes(phaseRef.current))return;
-     const data=processTilt(tiltRef.current,gravityVector(event),now());tiltRef.current=data.state;
+     const data=processTilt(tiltRef.current,vector,now());tiltRef.current=data.state;
      setPositionReady(data.neutral);
      const pose=portraitHold(portraitSinceRef.current,data.sample,now());portraitSinceRef.current=pose.since;setPhysicalPortrait(pose.blocked);
      if(data.sample&&!seen){seen=true;setSensorStatus('active');clearTimeout(sensorTimerRef.current)}
-     if(screen==='calibration'&&data.sample&&landscapeRef.current){
+     if((screen==='calibration'||firstWebCalibration)&&data.sample&&landscapeRef.current){
        const previous=calibrationRef.current;
-       const next=calibrationStep(previous,data);
+       const next=platformNative?calibrationStep(previous,data):browserCalibrationStep(previous,data);
        if(next.center!==previous.center||next.down!==previous.down||next.up!==previous.up||next.posture!==previous.posture){
          calibrationRef.current=next;setCalibration(next);
          if(next.down&&!previous.down)sound('correct');
-         if(next.up&&!previous.up)sound('start')
+         if(next.up&&!previous.up){if(!platformNative){webProfileRef.current=saveBrowserDirection(webProfileRef.current,source,next.down);setWebDirectionReady(true)}sound('start')}
        }
      }else if(screen==='round'&&phaseRef.current==='play'&&landscapeRef.current&&data.gesture){
-       const result=classify(data.gesture,data.state.posture);
+       const result=platformNative?classify(data.gesture,data.state.posture):browserGestureResult(data.gesture,data.state.posture,source,webProfileRef.current);
        if(result)markRef.current(result)
      }
-   })}catch{setSensorStatus('unavailable')}
+   }
+   try{if(platformNative){DeviceMotion.setUpdateInterval(40);subscription=DeviceMotion.addListener(event=>onVector(gravityVector(event)))}else{subscription=subscribeBrowserMotion(onVector)}}catch{setSensorStatus('unavailable')}
    return()=>{subscription?.remove();clearTimeout(sensorTimerRef.current)};
  },[sensorOn,screen,sound]);
  useEffect(()=>{
@@ -125,10 +137,11 @@ function AppContent(){
      }
    });return()=>listener.remove();
  },[]);
- function updatePref(key,value){const next={...prefsRef.current,[key]:value};prefsRef.current=next;storage.savePrefs(next)}
+ function updatePref(key,value){if(key==='sound'&&value)browserAudio?.unlock();const next={...prefsRef.current,[key]:value};prefsRef.current=next;storage.savePrefs(next)}
  function addTeam(){if(names.length<12)setNames(prev=>[...prev,'Equipo '+(prev.length+1)])}
  function removeTeam(index){if(names.length>2)setNames(prev=>prev.filter((_,i)=>i!==index))}
  function openMatch(){
+   if(prefsRef.current.sound)browserAudio?.unlock();
    try{
      let words=category==='mix'?allWords:category==='custom'?[...new Set(custom.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean))]:decks.find(d=>d.id===category)?.words;
      const data=createMatch({mode,names,rounds,duration,words:words||[],category:decks.find(d=>d.id===category)?.name||'Mezcla'});
@@ -137,11 +150,11 @@ function AppContent(){
  }
  function restoreMatch(){if(storage.saved){matchRef.current=storage.saved;setMatch(storage.saved);setScreen(turnInfo(storage.saved)?'turn':'leaderboard')}}
  async function openCalibration(from){
-   if(busyRef.current)return;busyRef.current=true;
+   if(busyRef.current)return;busyRef.current=true;browserAudio?.unlock();
    setReturnScreen(from);calibrationRef.current=noCalibration();setCalibration(noCalibration());tiltRef.current=newTiltState();setSensorOn(false);setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;setSensorStatus('checking');setScreen('calibration');
-   await lockLandscape();
    if(!prefsRef.current.motion)updatePref('motion',true);
-   const ok=await motionPermission();setSensorOn(ok);if(ok)startSensorTimeout();busyRef.current=false;
+   const permission=motionPermission();await lockLandscape();
+   const ok=await permission;setSensorOn(ok);if(ok)startSensorTimeout();busyRef.current=false;
  }
  function closeCalibration(){if(busyRef.current)return;setSensorOn(false);restoreOrientation();setScreen(returnScreen)}
  function startClock(ms){
@@ -156,7 +169,8 @@ function AppContent(){
  }
  async function beginRound(){
    if(busyRef.current||!matchRef.current||!turnInfo(matchRef.current))return;
-   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;
+   if(prefsRef.current.sound)browserAudio?.unlock();
+   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;setWebDirectionReady(platformNative);calibrationRef.current=noCalibration();setCalibration(noCalibration());
    const data=startTurn(matchRef.current);setTurnData(data);setSeconds(matchRef.current.duration);remainingMs.current=matchRef.current.duration*1000;setCountdown(3);setPhase('preparing');setScreen('round');
    const ok=await motionPermission();if(finishedRef.current){busyRef.current=false;return}setSensorOn(ok);if(ok)startSensorTimeout();
    await lockLandscape();await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:false}).catch(()=>{});
@@ -169,13 +183,13 @@ function AppContent(){
  }
  useEffect(()=>{
    if(screen!=='round')return;
-   if(phaseRef.current==='aligning'&&canStartLandscape(landscape,sensorStatus,positionReady)){startCountdown();return}
+   if(phaseRef.current==='aligning'&&canStartLandscape(landscape,sensorStatus,positionReady)&&(platformNative||sensorStatus!=='active'||webDirectionReady)){startCountdown();return}
    if((!landscape||physicalPortrait)&&['play','countdown'].includes(phaseRef.current)){
      if(phaseRef.current==='play'&&!turnRef.current?.card){finishRef.current();return}
      remainingMs.current=phaseRef.current==='play'?Math.max(0,deadlineRef.current-now()):(matchRef.current?.duration||60)*1000;
      clearClock();setFeedback(null);setPhase('paused');tiltRef.current=newTiltState();setPositionReady(false);
    }
- },[screen,phase,landscape,physicalPortrait,sensorStatus,positionReady]);
+ },[screen,phase,landscape,physicalPortrait,sensorStatus,positionReady,webDirectionReady]);
  function finish(){
    if(finishedRef.current)return;
    finishedRef.current=true;clearClock();clearTimeout(sensorTimerRef.current);setSensorOn(false);
@@ -194,7 +208,7 @@ function AppContent(){
    clearTimeout(feedbackTimer.current);feedbackTimer.current=setTimeout(()=>{setFeedback(null);if(!turnRef.current?.card)finishRef.current()},340);
  }
  markRef.current=mark;
- function resume(){if(phaseRef.current!=='paused'||!canStartLandscape(landscapeRef.current,sensorStatus,positionReady))return;tiltRef.current=newTiltState();if(remainingMs.current<=0)finish();else startClock(remainingMs.current)}
+ function resume(){if(prefsRef.current.sound)browserAudio?.unlock();if(phaseRef.current!=='paused'||!canStartLandscape(landscapeRef.current,sensorStatus,positionReady))return;tiltRef.current=newTiltState();if(remainingMs.current<=0)finish();else startClock(remainingMs.current)}
  function quitMatch(){Alert.alert('¿Terminar esta partida?','Se perderá la partida guardada.',[{text:'Cancelar',style:'cancel'},{text:'Terminar',style:'destructive',onPress:()=>{clearClock();setSensorOn(false);setMatchData(null);setTurnData(null);setPhase('idle');restoreOrientation();setScreen('home')}}])}
  const info=match&&turnInfo(match),last=match?.history.at(-1),rank=match?leaderboard(match):[];
  const header=(title,subtitle,onBack)=> <View style={styles.header}>{onBack&&<IconButton name="chevron-back" label="Volver" onPress={onBack}/>}<View style={styles.headerCopy}><Text style={styles.topTitle}>{title}</Text>{subtitle&&<Text style={styles.small}>{subtitle}</Text>}</View></View>;
@@ -206,21 +220,24 @@ function AppContent(){
  if(!storage.ready)return <SafeAreaView style={styles.safe}><StatusBar style="light"/><View style={styles.centered}>{logo}<Text style={styles.sectionTitle}>Charadas Express</Text></View></SafeAreaView>;
  if(screen==='round'){
    const needsRotation=!landscape||physicalPortrait;
-   const label=needsRotation?'Orientación horizontal':phase==='aligning'?'Colocá el teléfono en la frente':phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
-   const word=needsRotation?'Girá el teléfono':phase==='aligning'?'Listos…':phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
+   const needsWebCalibration=!platformNative&&phase==='aligning'&&sensorStatus==='active'&&!webDirectionReady;
+   const calibrationWord=!calibration.center?'Centro':!calibration.down?'Abajo':'Arriba';
+   const calibrationHint=!calibration.center?'Pantalla hacia el equipo, estable y horizontal.':!calibration.down?'Incliná la pantalla hacia el suelo y regresá al centro.':'Volvé al centro e incliná la pantalla hacia el cielo.';
+   const label=needsRotation?'Orientación horizontal':phase==='aligning'?(needsWebCalibration?'Calibración rápida (una vez)':'Colocá el teléfono en la frente'):phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
+   const word=needsRotation?'Girá el teléfono':phase==='aligning'?(needsWebCalibration?calibrationWord:'Listos…'):phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
    const score=turn?.results.filter(x=>x.result==='correct').length||0;
    const progress=match?Math.max(0,Math.min(1,seconds/match.duration)):0;
    return <SafeAreaView style={[styles.safe,activeStyle]} edges={['left','right','top','bottom']}><StatusBar hidden style="light"/>{platformNative&&['aligning','countdown','play'].includes(phase)&&<KeepOn/>}
      <View style={styles.gameHeader}><View style={styles.gameTeam}><View style={[styles.teamDot,{backgroundColor:info?.team.color||C.accent}]}/><Text numberOfLines={1} style={styles.gameTeamName}>{info?.team.name||'Ronda'}</Text></View><Text style={styles.gameTimer} accessibilityLabel={'Tiempo restante '+formatTime(seconds)}>{formatTime(seconds)}</Text><View style={styles.scorePill}><FIcon name="checkmark-circle-outline" color={C.good} size={19}/><Text style={styles.scoreText}>{score}</Text></View><IconButton name={storage.prefs.sound?'volume-high-outline':'volume-mute-outline'} label={storage.prefs.sound?'Silenciar efectos':'Activar efectos'} onPress={()=>updatePref('sound',!storage.prefs.sound)}/><IconButton name="close" label="Terminar turno" onPress={()=>{if(!platformNative){finish();return}if(['aligning','countdown','preparing'].includes(phaseRef.current)){remainingMs.current=(matchRef.current?.duration||60)*1000;clearClock();setPhase('paused')}else if(phaseRef.current==='play'){remainingMs.current=Math.max(0,deadlineRef.current-now());clearClock();setPhase('paused')}Alert.alert('¿Terminar turno?','Se conservarán los aciertos.',[{text:'Continuar',style:'cancel',onPress:resume},{text:'Terminar',onPress:finish}])}}/></View>
      <View style={styles.progressTrack}><View style={[styles.progressFill,{width:(progress*100)+'%',backgroundColor:seconds<=10?C.bad:C.accent}]}/></View>
      <View style={styles.gameCenter}><Text style={styles.gameEyebrow}>{label.toUpperCase()}</Text><View style={styles.wordBox} onLayout={e=>setWordBox({width:e.nativeEvent.layout.width,height:e.nativeEvent.layout.height})}><Text adjustsFontSizeToFit minimumFontScale={.20} numberOfLines={width>height?4:6} style={[styles.gameWord,Platform.OS==='web'&&{overflowWrap:'anywhere',wordBreak:'break-word'},{fontSize:wordFontSize(wordBox.width,wordBox.height,word,width>height?4:6),color:resultColor}]}>{word}</Text></View>
-       {needsRotation?<Text style={styles.gameHint}>Girá 90° y sostené el teléfono horizontal. Si no gira la pantalla, desactivá el bloqueo de rotación.</Text>:phase==='aligning'?<Text style={styles.gameHint}>Sostené el teléfono horizontal, pantalla hacia el equipo, hasta que empiece la cuenta.</Text>:phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} disabled={!canStartLandscape(landscape,sensorStatus,positionReady)} icon="play" style={{minWidth:180}}/>:null}
+       {needsRotation?<Text style={styles.gameHint}>Girá 90° y sostené el teléfono horizontal. Si no gira la pantalla, desactivá el bloqueo de rotación.</Text>:phase==='aligning'?<><Text style={styles.gameHint}>{needsWebCalibration?calibrationHint:'Sostené el teléfono horizontal, pantalla hacia el equipo, hasta que empiece la cuenta.'}</Text></>:phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} disabled={!canStartLandscape(landscape,sensorStatus,positionReady)} icon="play" style={{minWidth:180}}/>:null}
      </View>
-     <View style={styles.gameActions}><Button title="Pasar" icon="arrow-up" kind="secondary" style={styles.gameAction} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('passed')}/><Button title="Acerté" icon="arrow-down" style={[styles.gameAction,{backgroundColor:C.good}]} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('correct')}/></View>
-     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?'Pantalla hacia el suelo: acierto. Hacia el cielo: pasar. Regresá al centro.':sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':'Usá los botones. El sensor no está activo.'}</Text>
+     <View style={styles.gameActions}>{needsWebCalibration?<Button title="Jugar con botones" kind="secondary" icon="hand-left-outline" style={styles.gameAction} onPress={()=>{updatePref('motion',false);setSensorOn(false);setSensorStatus('buttons');setPositionReady(false)}}/>:<><Button title="Pasar" icon="arrow-up" kind="secondary" style={styles.gameAction} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('passed')}/><Button title="Acerté" icon="arrow-down" style={[styles.gameAction,{backgroundColor:C.good}]} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('correct')}/></>}</View>
+     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?(!platformNative&&!webDirectionReady?'Calibrá ambos gestos primero; también podés jugar con botones.':'Pantalla hacia el suelo: acierto. Hacia el cielo: pasar. Regresá al centro.'):sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':platformNative?'Usá los botones. El sensor no está activo.':'Sin sensor: permití movimiento en Safari/Chrome o usá los botones.'}</Text>
      </SafeAreaView>
  }
- if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?'Gestos verificados en horizontal.':sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono horizontal, con la pantalla hacia el equipo.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
+ if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?(platformNative?'Gestos verificados en horizontal.':'Gestos verificados y guardados en este navegador.'):sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono horizontal, con la pantalla hacia el equipo.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{browserAudio?.unlock();if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
  if(screen==='turn'&&info)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Siguiente turno','Ronda '+info.round+' de '+info.total,()=>setScreen('home'))}{scroll(<><View style={[styles.turnHero,{borderColor:info.team.color}]}><View style={[styles.turnIcon,{backgroundColor:info.team.color}]}><FIcon name="people-outline" color={C.bg} size={36}/></View><Text style={styles.eyebrow}>LE TOCA A</Text><Text style={styles.teamHero}>{info.team.name}</Text><Text style={styles.centerMuted}>{match.category} · {match.duration} segundos</Text></View><Panel><Text style={styles.textStrong}>Cómo jugar este turno</Text><Text style={styles.sub}>Una persona sostiene el teléfono sobre la frente. Su equipo da pistas sin decir la palabra. Cambien de persona en la siguiente ronda.</Text></Panel>{board(true)}<Button title="Probar inclinación" kind="secondary" icon="phone-landscape-outline" onPress={()=>openCalibration('turn')}/></>)}<View style={styles.footer}><Button title="Empezar turno" icon="play" onPress={beginRound}/></View></SafeAreaView>;
  if(screen==='results'&&last)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Resultado del turno','Ronda '+last.round+' · '+last.teamName)}{scroll(<><View style={styles.resultHero}><FIcon name="trophy-outline" color={C.accent} size={48}/><Text style={styles.bigScore}>{last.correct}</Text><Text style={styles.sectionTitle}>Aciertos</Text><Text style={styles.centerMuted}>{last.passed} {last.passed===1?'tarjeta pasada':'tarjetas pasadas'}</Text></View>{board(true)}<Section title="Tarjetas del turno"><Panel>{last.results.length?last.results.map((r,i)=><View style={styles.cardResult} key={i}><Text style={styles.resultWord}>{r.word}</Text><FIcon name={r.result==='correct'?'checkmark-circle':'arrow-forward-circle-outline'} color={r.result==='correct'?C.good:C.bad}/></View>):<Text style={styles.sub}>No se registraron tarjetas.</Text>}</Panel></Section></>)}<View style={styles.footer}><Button title={info?'Siguiente equipo':'Ver clasificación final'} icon={info?'arrow-forward':'trophy-outline'} onPress={()=>setScreen(info?'turn':'leaderboard')}/></View></SafeAreaView>;
  if(screen==='leaderboard'&&match){
@@ -228,14 +245,15 @@ function AppContent(){
    return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Clasificación final','Partida completada',()=>setScreen('home'))}{scroll(<><View style={styles.resultHero}><FIcon name="trophy" size={62} color={C.accent}/><Text style={styles.heroSmall}>{winners.length>1?'¡Empate!':match.mode==='quick'?'¡Buena ronda!':'¡Equipo ganador!'}</Text><Text style={styles.teamHero}>{winners.map(t=>t.name).join(' · ')}</Text><Text style={styles.bigScore}>{rank[0].score}</Text><Text style={styles.centerMuted}>Puntos</Text></View>{board()}<Button title="Nueva partida" icon="refresh" onPress={()=>{setMatchData(null);setScreen('home')}}/></>)} </SafeAreaView>
  }
  return <SafeAreaView style={styles.safe}><StatusBar style="light"/><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}>{scroll(<>
-   <View style={styles.brandRow}>{logo}<View style={styles.flex}><Text style={styles.eyebrow}>JUEGO DE FIESTA</Text><Text style={styles.brand}>Charadas Express</Text></View><View style={styles.badge}><FIcon name="cloud-offline-outline" color={C.accent} size={15}/><Text style={styles.badgeText}>SIN RED</Text></View></View>
+   <View style={styles.brandRow}>{logo}<View style={styles.flex}><Text style={styles.eyebrow}>JUEGO DE FIESTA</Text><Text style={styles.brand}>Charadas Express</Text></View><View style={styles.badge}><FIcon name="cloud-offline-outline" color={C.accent} size={15}/><Text style={styles.badgeText}>{platformNative||offlineReady?'SIN RED':'WEB'}</Text></View></View>
    <View style={styles.hero}><Text style={styles.heroTitle}>Poné la frente. <Text style={{color:C.accent}}>Que empiece el juego.</Text></Text><Text style={styles.sub}>Una pantalla, muchas personas, pistas y risas. Elegí la modalidad y pasá el teléfono por turnos.</Text></View>
+   {!platformNative&&!(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&<Panel><Button title={installPrompt||typeof navigator.install==='function'?'Instalar aplicación':'Cómo agregar a inicio'} icon="download-outline" kind="secondary" onPress={async()=>{if(installPrompt){try{await installPrompt.prompt();await installPrompt.userChoice}catch{}setInstallPrompt(null)}else if(typeof navigator.install==='function'){try{await navigator.install()}catch{setInstallGuide(true)}}else setInstallGuide(!installGuide)}}/>{installGuide&&<Text style={styles.sub}>En iPhone, abrí en Safari, tocá Compartir y elegí Agregar a pantalla de inicio. Activá Abrir como app web si aparece y confirmá Agregar. En Android, elegí Instalar aplicación en el menú. Girá el teléfono al jugar.</Text>}<Text style={styles.small}>{offlineReady?'Recursos guardados para jugar sin conexión.':'Se requiere una primera carga con internet.'}</Text></Panel>}
    {storage.saved&&<Panel><View style={styles.resumeRow}><View style={styles.flex}><Text style={styles.textStrong}>{turnInfo(storage.saved)?'Partida guardada':'Última partida'}</Text><Text style={styles.small}>{storage.saved.teams.length} {storage.saved.teams.length===1?'equipo':'equipos'} · {storage.saved.turnIndex} turnos completados</Text></View><IconButton name="trash-outline" label="Eliminar partida guardada" onPress={quitMatch}/></View><Button title={turnInfo(storage.saved)?'Continuar partida':'Ver resultado'} kind="secondary" icon="arrow-forward" onPress={restoreMatch}/></Panel>}
    <Section title="1. Modalidad"><View style={styles.modeRow}>{['quick','teams'].map(m=><Pressable key={m} accessibilityRole="radio" accessibilityState={{checked:mode===m}} onPress={()=>setMode(m)} style={[styles.modeCard,mode===m&&styles.selected]}><FIcon name={icons[m]} size={27} color={mode===m?C.accent:C.purple}/><Text style={styles.modeTitle}>{m==='quick'?'Rápida':'Por equipos'}</Text><Text style={styles.small}>{m==='quick'?'Una ronda':'Hasta 12 equipos'}</Text></Pressable>)}</View></Section>
    {mode==='teams'&&<Section title="2. Equipos" sub="Agregá tantos equipos como necesités. Cada uno puede tener varias personas."><Panel>{names.map((name,index)=><View style={styles.teamEdit} key={index}><View style={[styles.editDot,{backgroundColor:TEAM_COLORS[index]}]}/><TextInput accessibilityLabel={'Nombre del equipo '+(index+1)} style={styles.teamInput} value={name} maxLength={24} onChangeText={v=>setNames(prev=>prev.map((old,i)=>i===index?v:old))} placeholder={'Equipo '+(index+1)} placeholderTextColor={C.muted}/>{names.length>2&&<IconButton name="remove-circle-outline" label={'Quitar equipo '+(index+1)} onPress={()=>removeTeam(index)}/>}</View>)}<Button kind="secondary" title={'Agregar equipo ('+names.length+'/12)'} icon="add-circle-outline" disabled={names.length>=12} onPress={addTeam}/></Panel></Section>}
    <Section title={mode==='teams'?'3. Categoría':'2. Categoría'}><View style={styles.deckGrid}>{decks.map(d=><Pressable key={d.id} accessibilityRole="radio" accessibilityState={{checked:category===d.id}} onPress={()=>{setCategory(d.id);setNotice('')}} style={[styles.deckCard,{width:wide?'31.7%':'48.5%'},category===d.id&&styles.selected]}><FIcon name={d.icon} size={26} color={category===d.id?C.accent:C.purple}/><View style={styles.flex}><Text style={styles.deckName}>{d.name}</Text><Text style={styles.small}>{d.desc||d.words.length+' tarjetas'}</Text></View>{category===d.id&&<FIcon name="checkmark-circle" color={C.accent} size={18}/>}</Pressable>)}</View>{category==='custom'&&<TextInput multiline accessibilityLabel="Palabras personalizadas" style={styles.customInput} placeholder="Una palabra o frase por línea" placeholderTextColor={C.muted} value={custom} onChangeText={setCustom} maxLength={20000}/>}</Section>
    <Section title="Reglas"><Panel><Text style={styles.textStrong}>Tiempo por turno</Text><Choices label="Duración" options={[30,45,60,90,120]} value={duration} onChange={setDuration} format={v=>v+' s'}/>{mode==='teams'&&<><Text style={[styles.textStrong,{marginTop:12}]}>Rondas por equipo</Text><Choices label="Rondas" options={[1,2,3,5,10]} value={rounds} onChange={setRounds}/></>}<Text style={styles.small}>Cada equipo juega el mismo número de turnos.</Text></Panel></Section>
-   <Section title="Controles"><Panel><Toggle title="Movimiento" description="Detecta inclinación física." icon="phone-landscape-outline" value={storage.prefs.motion} onChange={v=>updatePref('motion',v)}/><Toggle title="Efectos de sonido" description="Acierto, pase, cuenta regresiva y fin." icon="volume-high-outline" value={storage.prefs.sound} onChange={v=>{updatePref('sound',v);if(v)setAudioModeAsync({playsInSilentMode:true}).then(()=>playSound('correct')).catch(()=>{})}}/><Toggle title="Vibración" description="Confirmación táctil de cada gesto." icon="pulse-outline" value={storage.prefs.haptics} onChange={v=>updatePref('haptics',v)}/><Button title="Probar inclinación" kind="secondary" icon="phone-landscape-outline" onPress={()=>openCalibration('home')}/><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{if(!prefsRef.current.sound)updatePref('sound',true);setAudioModeAsync({playsInSilentMode:true}).then(()=>playSound('correct')).catch(()=>{})}}/></Panel><Text style={styles.small}>Tus tarjetas y puntajes se guardan localmente. Sin cuentas ni datos enviados.</Text></Section>
+   <Section title="Controles"><Panel><Toggle title="Movimiento" description="Detecta inclinación física." icon="phone-landscape-outline" value={storage.prefs.motion} onChange={v=>updatePref('motion',v)}/><Toggle title="Efectos de sonido" description="Acierto, pase, cuenta regresiva y fin." icon="volume-high-outline" value={storage.prefs.sound} onChange={v=>{updatePref('sound',v);if(v)setAudioModeAsync({playsInSilentMode:true}).then(()=>playSound('correct')).catch(()=>{})}}/><Toggle title="Vibración" description="Confirmación táctil de cada gesto." icon="pulse-outline" value={storage.prefs.haptics} onChange={v=>updatePref('haptics',v)}/><Button title="Probar inclinación" kind="secondary" icon="phone-landscape-outline" onPress={()=>openCalibration('home')}/><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{browserAudio?.unlock();if(!prefsRef.current.sound)updatePref('sound',true);setAudioModeAsync({playsInSilentMode:true}).then(()=>playSound('correct')).catch(()=>{})}}/></Panel><Text style={styles.small}>Tus tarjetas y puntajes se guardan localmente. Sin cuentas ni datos enviados.</Text></Section>
  </>)}<View style={styles.footer}>{notice?<Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>:null}<Button title="Preparar partida" icon="arrow-forward" onPress={openMatch}/><Text style={styles.footerNote}>{mode==='teams'?names.length+' equipos · '+rounds+' rondas · '+duration+' s':'Rápida · '+duration+' s'}</Text></View></KeyboardAvoidingView></SafeAreaView>;
 }
 export default function App(){return <SafeAreaProvider><AppContent/></SafeAreaProvider>}
