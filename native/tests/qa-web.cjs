@@ -1,18 +1,23 @@
 const assert=require('node:assert/strict');
-const {chromium:pw}=require('playwright');
+const pw=require('playwright')[process.env.QA_BROWSER||'chromium'];
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../dist-web');
+const base=process.env.PWA_BASE_PATH||'';
 const shotDir=path.resolve(__dirname,'../qa-output');fs.mkdirSync(shotDir,{recursive:true});
-const types={'.html':'text/html','.js':'application/javascript','.png':'image/png','.ttf':'font/ttf','.wav':'audio/wav','.ico':'image/x-icon'};
+const types={'.html':'text/html','.js':'application/javascript','.png':'image/png','.ttf':'font/ttf','.wav':'audio/wav','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.json':'application/json'};
 (async()=>{
- const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');const p=path.join(root,url.pathname==='/'?'index.html':decodeURIComponent(url.pathname));if(!fs.existsSync(p)||!fs.statSync(p).isFile()){res.statusCode=404;res.end();return}res.setHeader('Content-Type',types[path.extname(p)]||'application/octet-stream');res.end(fs.readFileSync(p));});
+ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');const rel=decodeURIComponent(url.pathname.slice(base.length));if(base&&!url.pathname.startsWith(base+'/')){res.statusCode=404;res.end();return}const p=path.join(root,rel==='/'?'index.html':rel);if(!fs.existsSync(p)||!fs.statSync(p).isFile()){res.statusCode=404;res.end();return}res.setHeader('Content-Type',types[path.extname(p)]||'application/octet-stream');res.end(fs.readFileSync(p));});
  await new Promise((r,j)=>{server.once('error',j);server.listen(0,'127.0.0.1',r)});
  const browser=await pw.launch({...(process.env.QA_CHROMIUM_PATH?{executablePath:process.env.QA_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{}),headless:true});
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(()=>{window.sfxEvents=[];const fn=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){const event={src:this.currentSrc||this.src};window.sfxEvents.push(event);return fn.apply(this,arguments).then(r=>{event.resolved=true;return r},e=>{event.error=e.name;throw e})}});
- await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'networkidle'});
+ await page.addInitScript(()=>{window.sfxEvents=[];const fn=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){const event={src:this.buffer?.length,context:this.context.state};const result=fn.apply(this,args);window.sfxEvents.push({...event,resolved:true});return result}});
+ await page.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
  await page.getByText('Preparar partida',{exact:true}).waitFor();
+ const manifest=await (await page.request.get('http://127.0.0.1:'+server.address().port+base+'/manifest.webmanifest')).json();
+ assert.equal(manifest.display,'standalone');assert.equal(manifest.orientation,'landscape');assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512']);
+ for(const icon of manifest.icons)assert.equal((await page.request.get('http://127.0.0.1:'+server.address().port+base+'/'+icon.src)).status(),200);
+ assert.equal(await page.locator('link[rel=apple-touch-icon]').count(),1);
  await page.screenshot({path:path.join(shotDir,'home-390x844.png')});
  const viewportCheck=async(width,height,labels)=>{
    await page.setViewportSize({width,height});await page.waitForTimeout(180);
@@ -24,6 +29,7 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  await page.setViewportSize({width:390,height:844});
  console.log('Setup layout verified at six viewport sizes');
  // Three teams and two rounds, with a deterministic custom deck.
+ await page.getByRole('switch',{name:'Movimiento'}).click();
  await page.getByRole('button',{name:'Agregar equipo (2/12)'}).click();
  await page.getByLabel('Nombre del equipo 1').fill('Sol');
  await page.getByLabel('Nombre del equipo 2').fill('Luna');
@@ -99,6 +105,14 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  assert.deepEqual(errors,[]);
  await page.reload();await page.getByRole('button',{name:'Ver resultado'}).waitFor();await page.getByRole('button',{name:'Ver resultado'}).click();await page.getByText('Clasificación final',{exact:true}).waitFor();
  console.log('Persistence verified');
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await page.context().setOffline(true);
+ await page.reload({waitUntil:'networkidle'});
+ await page.getByRole('button',{name:'Ver resultado'}).waitFor();
+ await page.getByRole('button',{name:'Ver resultado'}).click();
+ await page.getByText('Clasificación final',{exact:true}).waitFor();
+ console.log('PWA offline reload retained match and cached application shell');
  await page.getByRole('button',{name:'Nueva partida'}).click();
  await page.getByText('Rápida',{exact:true}).click();await page.getByText('Personalizada',{exact:true}).click();
  const long1='W'.repeat(100),long2='Construir un castillo de arena gigantesco con una pala y un balde en la playa';
@@ -116,7 +130,39 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
    }
    await page.getByRole('button',{name:'Acerté'}).click();await page.waitForTimeout(420);
  }
- console.log('Extreme 100-character cards fit four landscape viewports each');
+ console.log('Extreme 100-character cards fit four landscape viewports each, entirely offline');
+ assert.ok((await page.evaluate(()=>window.sfxEvents)).some(s=>s.resolved&&s.context==='running'),'Offline audio cues did not start');
+ await page.context().setOffline(false);
  assert.deepEqual(errors,[]);
+ await page.close();
+ const sensorPage=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+ await sensorPage.addInitScript(()=>{
+   window.requestedSensors=[];Object.defineProperty(DeviceMotionEvent,'requestPermission',{value:()=>{window.requestedSensors.push('motion');return Promise.resolve('granted')}});
+   Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:()=>{window.requestedSensors.push('orientation');return Promise.resolve('granted')}});
+ });
+ await sensorPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
+ await sensorPage.getByText('Rápida',{exact:true}).click();
+ await sensorPage.getByRole('button',{name:'Preparar partida'}).click();
+ await sensorPage.getByRole('button',{name:'Empezar turno'}).click();
+ const samples=async(angle,count=5,side=1)=>{for(let i=0;i<count;i++){await sensorPage.evaluate(({angle,side})=>{const r=angle*Math.PI/180;const e=new Event('devicemotion');Object.defineProperties(e,{accelerationIncludingGravity:{value:{x:-side*9.81*Math.cos(r),y:0,z:-9.81*Math.sin(r)}},acceleration:{value:{x:0,y:0,z:0}}});window.dispatchEvent(e)},{angle,side});await sensorPage.waitForTimeout(65)}};
+ await sensorPage.getByText('Listos…',{exact:true}).waitFor();
+ await samples(0,8);
+ await sensorPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
+ assert.deepEqual(await sensorPage.evaluate(()=>window.requestedSensors),['motion','orientation']);
+ await samples(0,8);await samples(35,5);await sensorPage.getByText('Correcto',{exact:true}).waitFor();
+ await sensorPage.waitForTimeout(400);await samples(0,8);await samples(-35,5);await sensorPage.getByText('Siguiente',{exact:true}).waitFor();
+ await sensorPage.waitForTimeout(400);await sensorPage.getByRole('button',{name:'Terminar turno'}).click();
+ await sensorPage.getByText('Resultado del turno',{exact:true}).waitFor();
+ assert.match(await sensorPage.locator('body').innerText(),/1 tarjeta pasada/);
+ console.log('Browser permission and actual dispatched DeviceMotion events registered down correct and up pass');
+ await sensorPage.close();
+ const deniedPage=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+ await deniedPage.addInitScript(()=>{Object.defineProperty(DeviceMotionEvent,'requestPermission',{value:()=>Promise.resolve('denied')});Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:()=>Promise.resolve('denied')})});
+ await deniedPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
+ await deniedPage.getByText('Rápida',{exact:true}).click();await deniedPage.getByRole('button',{name:'Preparar partida'}).click();await deniedPage.getByRole('button',{name:'Empezar turno'}).click();
+ await deniedPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
+ await deniedPage.getByRole('button',{name:'Acerté'}).click();await deniedPage.getByText('Correcto',{exact:true}).waitFor();
+ console.log('Denied permission falls back to working manual controls');
+ await deniedPage.close();
  await browser.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1)})
