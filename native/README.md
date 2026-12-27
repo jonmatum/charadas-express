@@ -36,6 +36,24 @@ npx expo run:ios --device
 
 Xcode puede requerir seleccionar el equipo de firma y el dispositivo. Con una cuenta gratuita, Apple exige renovar la firma periódicamente (las provisiones gratuitas vencen en siete días). Si se desea distribuir la app independiente mediante un enlace privado a dispositivos registrados, usar un build Ad Hoc requiere un Apple Developer Program y configurar firma; esa distribución no está configurada ni se ha pagado.
 
+### Beta privada por TestFlight (sin publicar en App Store)
+
+Requisitos: cuenta de Expo y membresía activa de Apple Developer con acceso a App Store Connect. La aplicación usa el bundle ID `com.jonmatum.charadasexpress`. El primer build debe vincularse a un proyecto Expo de la cuenta propietaria y configurar firma iOS; no incluir credenciales, tokens o claves privadas en Git.
+
+Desde `native/`, con las dependencias instaladas:
+
+```sh
+npx eas-cli@latest login
+npx eas-cli@latest build --platform ios --profile production
+npx eas-cli@latest submit --platform ios --profile production
+```
+
+Selecciona la compilación firmada de este proyecto. El perfil usa distribución de tienda (requisito de TestFlight, no significa lanzamiento público) e incrementa automáticamente el número de build. Antes de compilar, verifica que el plan de Expo tenga un build disponible sin costo adicional; la firma y la carga requieren autorización de las cuentas correspondientes. EAS puede generar la firma y el registro de App Store Connect durante el primer proceso; conserva la titularidad y credenciales en las cuentas del propietario.
+
+Una vez procesado en [App Store Connect](https://appstoreconnect.apple.com/), abre la ficha de la app → TestFlight, resuelve cualquier revisión de cumplimiento de exportación aplicable, crea un grupo interno y añade el propio usuario de App Store Connect como tester. La invitación llega por correo: ábrela desde el iPhone con TestFlight instalado. No agregues familiares a roles administrativos; si necesitan instalar en otro dispositivo, usa pruebas externas por invitación privada tras la revisión beta de Apple. Los builds de TestFlight caducan a los 90 días.
+
+No existe aún un build firmado, una carga ni una invitación verificada. No se debe elegir publicación pública, ni activar auto-publicación. Validar las pruebas de dispositivo real a continuación, tanto en vertical como en horizontal (aunque el sistema no permita bloquear orientación).
+
 ## Validación
 
 ```sh
