@@ -40,14 +40,32 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
   await page.getByText(expected,{exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Empezar turno'}).click();
   await page.getByRole('button',{name:'Acerté'}).waitFor();
-  await page.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
+  if(i===0){
+    await page.getByText('Girá el teléfono',{exact:true}).waitFor();
+    const timer=await page.getByLabel(/Tiempo restante/).getAttribute('aria-label');
+    for(const [w,h] of [[320,568],[390,844]])await viewportCheck(w,h,['Pasar','Acerté','Terminar turno']);
+    assert.equal(await page.getByRole('button',{name:'Acerté'}).getAttribute('aria-disabled'),'true');
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getByLabel(/Tiempo restante/).getAttribute('aria-label'),timer);
+    console.log('Portrait start holds timer and disables scoring');
+  }
   await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
   await page.waitForTimeout(100);
   if(i===0){
-   for(const [w,h] of [[320,568],[390,844],[568,320],[667,250],[844,390],[1024,768]])await viewportCheck(w,h,['Pasar','Acerté','Terminar turno']);
+   for(const [w,h] of [[568,320],[667,250],[844,390],[1024,768]])await viewportCheck(w,h,['Pasar','Acerté','Terminar turno']);
    await page.setViewportSize({width:844,height:390});
    await page.screenshot({path:path.join(shotDir,'play-844x390.png')});
-   console.log('Round controls fit six portrait/landscape viewport sizes');
+   console.log('Round controls fit four landscape viewport sizes');
+   await page.setViewportSize({width:390,height:844});
+   await page.getByText('Girá el teléfono',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Pasar'}).getAttribute('aria-disabled'),'true');
+   const rotatedTimer=await page.getByLabel(/Tiempo restante/).getAttribute('aria-label');
+   await page.waitForTimeout(1200);
+   assert.equal(await page.getByLabel(/Tiempo restante/).getAttribute('aria-label'),rotatedTimer);
+   await page.setViewportSize({width:844,height:390});
+   await page.getByRole('button',{name:'Continuar'}).click();
+   console.log('Rotation during round pauses timer and prevents scoring until explicit resume');
    await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'))});
    await page.getByRole('button',{name:'Continuar'}).waitFor();const before=await page.getByLabel(/Tiempo restante/).getAttribute('aria-label');await page.waitForTimeout(1200);
    assert.equal(await page.getByLabel(/Tiempo restante/).getAttribute('aria-label'),before,'Timer advanced while paused');
@@ -86,9 +104,10 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  const long1='W'.repeat(100),long2='Construir un castillo de arena gigantesco con una pala y un balde en la playa';
  await page.getByLabel('Palabras personalizadas').fill(long1+'\n'+long2);await page.getByText('30 s',{exact:true}).click();
  await page.getByRole('button',{name:'Preparar partida'}).click();await page.getByRole('button',{name:'Empezar turno'}).click();
+ await page.setViewportSize({width:844,height:390});
  await page.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
  for(let i=0;i<2;i++){
-   for(const [w,h] of [[320,568],[390,844],[568,320],[667,250],[844,390]]){
+   for(const [w,h] of [[568,320],[667,250],[844,390],[1024,768]]){
     await viewportCheck(w,h,['Pasar','Acerté','Terminar turno']);
     const word=page.getByText(i===0?new RegExp('^('+long1+'|'+long2+')$'):new RegExp('^('+long1+'|'+long2+')$'));
     await word.waitFor();
@@ -97,7 +116,7 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
    }
    await page.getByRole('button',{name:'Acerté'}).click();await page.waitForTimeout(420);
  }
- console.log('Extreme 100-character cards fit five portrait/landscape viewports each');
+ console.log('Extreme 100-character cards fit four landscape viewports each');
  assert.deepEqual(errors,[]);
  await browser.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1)})

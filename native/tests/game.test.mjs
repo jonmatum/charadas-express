@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createMatch,startTurn,markCard,finishTurn,turnInfo,leaderboard,wordFontSize} from '../src/game.mjs';
-import {newTiltState,processTilt,calibrationStep,classify,gravitySample} from '../src/tilt.mjs';
+import {newTiltState,processTilt,calibrationStep,classify,gravitySample,gravityVector,canStartLandscape,portraitHold} from '../src/tilt.mjs';
 const cards=['Gato','Perro','Tucán','Tortuga','Manzana','Limón','Soda','Mango'];
 test('team order rotates fairly over multiple rounds with an immutable score',()=>{
  let m=createMatch({names:['Rojo','Azul','Verde'],rounds:2,duration:45,words:cards},()=>.4);
@@ -26,19 +26,58 @@ function simulate(sequence){let state=newTiltState();let now=0;let calibration={
  return{gestures,calibration,state}
 }
 const neutral=(x,y)=>({x,y,z:0});
-test('landscape left/right and portrait have identical screen-down/up behavior',()=>{
- for(const [x,y,posture] of [[9.81,0,'landscape'],[-9.81,0,'landscape'],[0,9.81,'portrait']]){
- const result=simulate([[neutral(x,y),10],[{x:x*.7,y:y*.7,z:-7},9],[neutral(x,y),10],[{x:x*.7,y:y*.7,z:7},9]]);
- assert.deepEqual(result.gestures.map(g=>classify(g.direction,g.posture)),['correct','passed']);assert.equal(result.calibration.posture,posture);
+const tilt=(angle,side=1,y=0)=>{const r=angle*Math.PI/180;return{x:side*9.81*Math.cos(r),y,z:9.81*Math.sin(r)}};
+test('landscape left and right use screen down for correct, up for pass',()=>{
+ for(const side of [1,-1]){
+   const r=simulate([[tilt(0,side),10],[tilt(30,side),4],[tilt(0,side),10],[tilt(-30,side),4]]);
+   assert.deepEqual(r.gestures.map(g=>classify(g.direction,g.posture)),['correct','passed']);assert.equal(r.calibration.up,true);
  }
 });
-test('calibration learns reverse sign and counts once until neutral',()=>{
- const r=simulate([[neutral(9.81,0),10],[{x:7,y:0,z:7},20],[{x:7,y:0,z:-7},10],[neutral(9.81,0),12],[{x:7,y:0,z:-7},10]]);
- assert.deepEqual(r.gestures.map(g=>g.direction),[1,-1]);assert.equal(r.calibration.up,true);assert.equal(classify(1,'landscape',{landscape:r.calibration.down}),'correct')
+test('portrait and in-plane rotations cannot score',()=>{
+ const portrait=simulate([[neutral(0,9.81),10],[{x:0,y:7,z:7},10],[{x:0,y:7,z:-7},10]]);
+ assert.deepEqual(portrait.gestures,[]);
+ const rotation=simulate([[tilt(0),10],[neutral(0,9.81),10],[tilt(0,-1),10]]);
+ assert.equal(rotation.gestures.length,0);assert.equal(rotation.state.posture,'landscape');
+ assert.equal(gravitySample({x:NaN,y:0,z:0}),null);
 });
-test('in-plane rotation alone cannot score',()=>{
- const r=simulate([[neutral(0,9.81),10],[neutral(9.81,0),10],[neutral(-9.81,0),10]]);
- assert.equal(r.gestures.length,0);assert.equal(r.state.posture,'landscape');assert.equal(gravitySample({x:NaN,y:0,z:0}),null);
+test('quick 24-degree gesture registers once and requires returning to center',()=>{
+ const r=simulate([[tilt(0),8],[tilt(24),4],[tilt(55),15],[tilt(-55),15],[tilt(0),8],[tilt(-24),4]]);
+ assert.deepEqual(r.gestures.map(g=>g.direction),[1,-1]);assert.ok(r.calibration.up);
+});
+test('minor movements, biased neutral and single-sample spikes are ignored',()=>{
+ const r=simulate([[tilt(8),8],[tilt(19),6],[tilt(39),1],[tilt(8),8],[tilt(34),4],[tilt(8),9],[tilt(-20),4]]);
+ assert.deepEqual(r.gestures.map(x=>x.direction),[1,-1]);
+});
+test('rotation to portrait or opposite edge invalidates an armed gesture',()=>{
+ const r=simulate([[tilt(0),8],[neutral(0,9.81),1],[{x:0,y:7,z:7},7],[tilt(55,-1),5],[tilt(0,-1),8],[tilt(-30,-1),4]]);
+ assert.deepEqual(r.gestures.map(x=>x.direction),[-1]);
+});
+test('steep 90-degree landscape gesture keeps established axis',()=>{
+ const r=simulate([[tilt(0,-1),8],[tilt(90,-1),4],[tilt(0,-1),8],[tilt(-90,-1),4]]);
+ assert.deepEqual(r.gestures.map(x=>x.direction),[1,-1]);
+});
+test('motion subtraction extracts gravity from hand acceleration',()=>{
+ const vector=tilt(30);
+ const linear={x:5,y:3,z:-8};
+ const total={x:vector.x+linear.x,y:vector.y+linear.y,z:vector.z+linear.z};
+ const gravity=gravityVector({accelerationIncludingGravity:total,acceleration:linear});
+ assert.ok(Math.abs(gravitySample(gravity).angle-30)<.01);
+ assert.deepEqual(gravityVector({accelerationIncludingGravity:vector}),vector);
+ assert.equal(gravityVector({accelerationIncludingGravity:linear,acceleration:linear}),null);
+ assert.equal(gravityVector({accelerationIncludingGravity:null}),null);
+});
+test('calibration confirms expected ordering, never learns a reversed sign',()=>{
+ const r=simulate([[tilt(0),8],[tilt(-35),4],[tilt(0),8],[tilt(35),4],[tilt(0),8],[tilt(-35),4]]);
+ assert.deepEqual(r.gestures.map(x=>x.direction),[-1,1,-1]);
+ assert.equal(r.calibration.down,1);assert.equal(r.calibration.up,true);
+ assert.equal(classify(1,'portrait'),null);
+});
+test('alignment gates viewport and stable physical landscape, with manual fallback',()=>{
+ for(const status of ['active','waiting','checking','buttons','denied','unavailable'])assert.equal(canStartLandscape(false,status,true),false);
+ assert.equal(canStartLandscape(true,'active',false),false);
+ assert.equal(canStartLandscape(true,'active',true),true);
+ assert.equal(canStartLandscape(true,'waiting',true),false);
+ for(const status of ['buttons','denied','unavailable'])assert.equal(canStartLandscape(true,status,false),true);
 });
 test('font size bounded for narrow and landscape displays',()=>{assert.ok(wordFontSize(290,150,'Construir un castillo de arena')<=140);assert.ok(wordFontSize(700,190,'Tucán')>70);});
 import {validateSavedMatch} from '../src/game.mjs';
@@ -61,4 +100,13 @@ test('audio assets are distinct valid PCM WAV files and microphone permission is
  const app=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));
  const audio=app.expo.plugins.find(x=>x[0]==='expo-audio')[1];assert.equal(audio.microphonePermission,false);assert.equal(audio.recordAudioAndroid,false);
  assert.ok(JSON.parse(fs.readFileSync(path.join(root,'src/decks.json'),'utf8')).every(d=>typeof d.icon==='string'&&!('emoji'in d)));
+});
+
+test('physical portrait only pauses after sustained reading; intentional tilt does not',()=>{
+ let gate=portraitHold(null,{posture:'portrait'},0);assert.equal(gate.blocked,false);
+ gate=portraitHold(gate.since,{posture:'portrait'},80);assert.equal(gate.blocked,false);
+ gate=portraitHold(gate.since,{posture:'unknown'},120);assert.deepEqual(gate,{since:null,blocked:false});
+ gate=portraitHold(gate.since,{posture:'portrait'},200);
+ gate=portraitHold(gate.since,{posture:'portrait'},360);assert.equal(gate.blocked,true);
+ assert.deepEqual(portraitHold(gate.since,{posture:'landscape'},400),{since:null,blocked:false});
 });

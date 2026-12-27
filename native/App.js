@@ -11,10 +11,10 @@ import { useKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import decks from './src/decks.json';
 import { TEAM_COLORS, createMatch, startTurn, markCard, finishTurn, turnInfo, leaderboard, formatTime, wordFontSize, validateSavedMatch } from './src/game.mjs';
-import { newTiltState, processTilt, calibrationStep, classify } from './src/tilt.mjs';
+import { newTiltState, processTilt, calibrationStep, classify, gravityVector, canStartLandscape, portraitHold } from './src/tilt.mjs';
 
 const C={bg:'#14152B',panel:'#212443',line:'#3B3E61',accent:'#FFCF71',text:'#FBF9FF',muted:'#C5C9E3',purple:'#9C8BFF',good:'#65E4B0',bad:'#FFAFB9'};
-const SAVE_KEY='charadas.native.match.v1', PROFILE_KEY='charadas.native.motion.v1', PREF_KEY='charadas.native.preferences.v1';
+const SAVE_KEY='charadas.native.match.v1', PREF_KEY='charadas.native.preferences.v1';
 const allWords=[...new Set(decks.flatMap(d=>d.words||[]))];
 const mono={fontVariant:['tabular-nums']};
 const platformNative=Platform.OS!=='web';
@@ -48,22 +48,21 @@ function useEffects(){
  return useCallback(kind=>{const player={count,start,correct,pass,end,tick}[kind];if(player){try{player.volume=.95;player.seekTo(0).catch(()=>{}).then(()=>{try{player.play()}catch{}})}catch{}}},[count,start,correct,pass,end,tick]);
 }
 function useStorage(){
- const [ready,setReady]=useState(false),[saved,setSaved]=useState(null),[profile,setProfile]=useState({}),[prefs,setPrefs]=useState({sound:true,motion:true,haptics:true});
- useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(SAVE_KEY),AsyncStorage.getItem(PROFILE_KEY),AsyncStorage.getItem(PREF_KEY)]).then(([m,p,q])=>{
+ const [ready,setReady]=useState(false),[saved,setSaved]=useState(null),[prefs,setPrefs]=useState({sound:true,motion:true,haptics:true});
+ useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(SAVE_KEY),AsyncStorage.getItem(PREF_KEY)]).then(([m,q])=>{
    if(!live)return;
    try{const x=m&&JSON.parse(m);if(validateSavedMatch(x))setSaved(x)}catch{}
-   try{const x=p&&JSON.parse(p);if(x&&typeof x==='object')setProfile(Object.fromEntries(Object.entries(x).filter(([k,v])=>['landscape','portrait','unknown'].includes(k)&&[1,-1].includes(v))))}catch{}
    try{const x=q&&JSON.parse(q);if(x)setPrefs({sound:x.sound!==false,motion:x.motion!==false,haptics:x.haptics!==false})}catch{}
  }).catch(()=>{}).finally(()=>{if(live)setReady(true)});return()=>{live=false}},[]);
  function persistMatch(value){setSaved(value);(value?AsyncStorage.setItem(SAVE_KEY,JSON.stringify(value)):AsyncStorage.removeItem(SAVE_KEY)).catch(()=>{})}
- function saveProfile(value){setProfile(value);AsyncStorage.setItem(PROFILE_KEY,JSON.stringify(value)).catch(()=>{})}
  function savePrefs(value){setPrefs(value);AsyncStorage.setItem(PREF_KEY,JSON.stringify(value)).catch(()=>{})}
- return {ready,saved,profile,prefs,persistMatch,saveProfile,savePrefs};
+ return {ready,saved,prefs,persistMatch,savePrefs};
 }
 
 function AppContent(){
  const {width,height}=useWindowDimensions();
- const wide=width>=720;
+ const wide=width>=720, landscape=width>height;
+ const landscapeRef=useRef(landscape);landscapeRef.current=landscape;
  const storage=useStorage();
  const playSound=useEffects();
  const [screen,setScreen]=useState('home'),[phase,setPhaseState]=useState('idle');
@@ -71,12 +70,11 @@ function AppContent(){
  const [rounds,setRounds]=useState(3),[duration,setDuration]=useState(60),[category,setCategory]=useState('mix'),[custom,setCustom]=useState('');
  const [match,setMatch]=useState(null),matchRef=useRef(null),[turn,setTurn]=useState(null),turnRef=useRef(null);
  const [seconds,setSeconds]=useState(60),[countdown,setCountdown]=useState(3),[feedback,setFeedback]=useState(null),[notice,setNotice]=useState('');
- const [sensorStatus,setSensorStatus]=useState('idle'),[sensorOn,setSensorOn]=useState(false),[calibration,setCalibration]=useState(noCalibration());
- const calibrationRef=useRef(noCalibration()),tiltRef=useRef(newTiltState()),profileRef=useRef({}),prefsRef=useRef(storage.prefs);
+ const [sensorStatus,setSensorStatus]=useState('idle'),[sensorOn,setSensorOn]=useState(false),[positionReady,setPositionReady]=useState(false),[physicalPortrait,setPhysicalPortrait]=useState(false),[calibration,setCalibration]=useState(noCalibration());
+ const portraitSinceRef=useRef(null),calibrationRef=useRef(noCalibration()),tiltRef=useRef(newTiltState()),prefsRef=useRef(storage.prefs);
  const [returnScreen,setReturnScreen]=useState('home');
  const timerRef=useRef(null),deadlineRef=useRef(0),remainingMs=useRef(0),feedbackUntilRef=useRef(0),feedbackTimer=useRef(null),busyRef=useRef(false),finishedRef=useRef(false),markRef=useRef(()=>{}),finishRef=useRef(()=>{}),lastTickRef=useRef(-1),sensorTimerRef=useRef(null);
  const [wordBox,setWordBox]=useState({width:width-36,height:Math.max(110,height-180)});
- useEffect(()=>{profileRef.current=storage.profile},[storage.profile]);
  useEffect(()=>{prefsRef.current=storage.prefs},[storage.prefs]);
  const sound=useCallback(kind=>{if(prefsRef.current.sound)playSound(kind)},[playSound]);
  function buzz(kind){if(!prefsRef.current.haptics||!platformNative)return;try{(kind==='correct'?Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success):Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(()=>{})}catch{}}
@@ -96,19 +94,21 @@ function AppContent(){
    if(!sensorOn||!['round','calibration'].includes(screen))return;
    let seen=false;let subscription;tiltRef.current=newTiltState();
    try{DeviceMotion.setUpdateInterval(40);subscription=DeviceMotion.addListener(event=>{
-     if(screen==='round'&&!['countdown','play'].includes(phaseRef.current))return;
-     const data=processTilt(tiltRef.current,event.accelerationIncludingGravity,now());tiltRef.current=data.state;
+     if(screen==='round'&&!['aligning','countdown','play','paused'].includes(phaseRef.current))return;
+     const data=processTilt(tiltRef.current,gravityVector(event),now());tiltRef.current=data.state;
+     setPositionReady(data.neutral);
+     const pose=portraitHold(portraitSinceRef.current,data.sample,now());portraitSinceRef.current=pose.since;setPhysicalPortrait(pose.blocked);
      if(data.sample&&!seen){seen=true;setSensorStatus('active');clearTimeout(sensorTimerRef.current)}
-     if(screen==='calibration'&&data.sample){
+     if(screen==='calibration'&&data.sample&&landscapeRef.current){
        const previous=calibrationRef.current;
        const next=calibrationStep(previous,data);
        if(next.center!==previous.center||next.down!==previous.down||next.up!==previous.up||next.posture!==previous.posture){
          calibrationRef.current=next;setCalibration(next);
          if(next.down&&!previous.down)sound('correct');
-         if(next.up&&!previous.up){const profile={...profileRef.current,[next.posture]:next.down};profileRef.current=profile;storage.saveProfile(profile);sound('start')}
+         if(next.up&&!previous.up)sound('start')
        }
-     }else if(screen==='round'&&phaseRef.current==='play'&&data.gesture){
-       const result=classify(data.gesture,data.state.posture,profileRef.current);
+     }else if(screen==='round'&&phaseRef.current==='play'&&landscapeRef.current&&data.gesture){
+       const result=classify(data.gesture,data.state.posture);
        if(result)markRef.current(result)
      }
    })}catch{setSensorStatus('unavailable')}
@@ -138,13 +138,14 @@ function AppContent(){
  function restoreMatch(){if(storage.saved){matchRef.current=storage.saved;setMatch(storage.saved);setScreen(turnInfo(storage.saved)?'turn':'leaderboard')}}
  async function openCalibration(from){
    if(busyRef.current)return;busyRef.current=true;
-   setReturnScreen(from);calibrationRef.current=noCalibration();setCalibration(noCalibration());tiltRef.current=newTiltState();setSensorOn(false);setSensorStatus('checking');setScreen('calibration');
+   setReturnScreen(from);calibrationRef.current=noCalibration();setCalibration(noCalibration());tiltRef.current=newTiltState();setSensorOn(false);setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;setSensorStatus('checking');setScreen('calibration');
    await lockLandscape();
    if(!prefsRef.current.motion)updatePref('motion',true);
    const ok=await motionPermission();setSensorOn(ok);if(ok)startSensorTimeout();busyRef.current=false;
  }
  function closeCalibration(){if(busyRef.current)return;setSensorOn(false);restoreOrientation();setScreen(returnScreen)}
  function startClock(ms){
+   tiltRef.current=newTiltState();setPositionReady(false);
    clearInterval(timerRef.current);setFeedback(null);feedbackUntilRef.current=0;deadlineRef.current=now()+ms;lastTickRef.current=-1;setSeconds(Math.ceil(ms/1000));setPhase('play');sound('start');
    timerRef.current=setInterval(()=>{
      if(phaseRef.current!=='play')return;
@@ -155,15 +156,26 @@ function AppContent(){
  }
  async function beginRound(){
    if(busyRef.current||!matchRef.current||!turnInfo(matchRef.current))return;
-   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();
+   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;
    const data=startTurn(matchRef.current);setTurnData(data);setSeconds(matchRef.current.duration);remainingMs.current=matchRef.current.duration*1000;setCountdown(3);setPhase('preparing');setScreen('round');
    const ok=await motionPermission();if(finishedRef.current){busyRef.current=false;return}setSensorOn(ok);if(ok)startSensorTimeout();
    await lockLandscape();await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:false}).catch(()=>{});
    if(finishedRef.current){busyRef.current=false;return}
-   setPhase('countdown');sound('count');let c=3;
-   timerRef.current=setInterval(()=>{c--;if(c>0){setCountdown(c);sound('count')}else{clearInterval(timerRef.current);startClock(remainingMs.current)}},1000);
-   busyRef.current=false;
+   setPhase('aligning');busyRef.current=false;
  }
+ function startCountdown(){
+   clearInterval(timerRef.current);setCountdown(3);setPhase('countdown');sound('count');let c=3;
+   timerRef.current=setInterval(()=>{if(phaseRef.current!=='countdown')return;c--;if(c>0){setCountdown(c);sound('count')}else{clearInterval(timerRef.current);startClock(remainingMs.current)}},1000);
+ }
+ useEffect(()=>{
+   if(screen!=='round')return;
+   if(phaseRef.current==='aligning'&&canStartLandscape(landscape,sensorStatus,positionReady)){startCountdown();return}
+   if((!landscape||physicalPortrait)&&['play','countdown'].includes(phaseRef.current)){
+     if(phaseRef.current==='play'&&!turnRef.current?.card){finishRef.current();return}
+     remainingMs.current=phaseRef.current==='play'?Math.max(0,deadlineRef.current-now()):(matchRef.current?.duration||60)*1000;
+     clearClock();setFeedback(null);setPhase('paused');tiltRef.current=newTiltState();setPositionReady(false);
+   }
+ },[screen,phase,landscape,physicalPortrait,sensorStatus,positionReady]);
  function finish(){
    if(finishedRef.current)return;
    finishedRef.current=true;clearClock();clearTimeout(sensorTimerRef.current);setSensorOn(false);
@@ -173,7 +185,7 @@ function AppContent(){
  }
  finishRef.current=finish;
  function mark(result){
-   if(phaseRef.current!=='play'||finishedRef.current||!turnRef.current?.card||now()<feedbackUntilRef.current)return;
+   if(!landscapeRef.current||phaseRef.current!=='play'||finishedRef.current||!turnRef.current?.card||now()<feedbackUntilRef.current)return;
    if(now()>=deadlineRef.current){finish();return}
    const data=markCard(turnRef.current,result);if(data===turnRef.current)return;
    setTurnData(data);feedbackUntilRef.current=now()+350;
@@ -182,7 +194,7 @@ function AppContent(){
    clearTimeout(feedbackTimer.current);feedbackTimer.current=setTimeout(()=>{setFeedback(null);if(!turnRef.current?.card)finishRef.current()},340);
  }
  markRef.current=mark;
- function resume(){if(phaseRef.current!=='paused')return;tiltRef.current=newTiltState();if(remainingMs.current<=0)finish();else startClock(remainingMs.current)}
+ function resume(){if(phaseRef.current!=='paused'||!canStartLandscape(landscapeRef.current,sensorStatus,positionReady))return;tiltRef.current=newTiltState();if(remainingMs.current<=0)finish();else startClock(remainingMs.current)}
  function quitMatch(){Alert.alert('¿Terminar esta partida?','Se perderá la partida guardada.',[{text:'Cancelar',style:'cancel'},{text:'Terminar',style:'destructive',onPress:()=>{clearClock();setSensorOn(false);setMatchData(null);setTurnData(null);setPhase('idle');restoreOrientation();setScreen('home')}}])}
  const info=match&&turnInfo(match),last=match?.history.at(-1),rank=match?leaderboard(match):[];
  const header=(title,subtitle,onBack)=> <View style={styles.header}>{onBack&&<IconButton name="chevron-back" label="Volver" onPress={onBack}/>}<View style={styles.headerCopy}><Text style={styles.topTitle}>{title}</Text>{subtitle&&<Text style={styles.small}>{subtitle}</Text>}</View></View>;
@@ -193,21 +205,22 @@ function AppContent(){
  const resultColor=feedback==='correct'?C.good:feedback==='passed'?C.bad:C.text;
  if(!storage.ready)return <SafeAreaView style={styles.safe}><StatusBar style="light"/><View style={styles.centered}>{logo}<Text style={styles.sectionTitle}>Charadas Express</Text></View></SafeAreaView>;
  if(screen==='round'){
-   const label=phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
-   const word=phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
+   const needsRotation=!landscape||physicalPortrait;
+   const label=needsRotation?'Orientación horizontal':phase==='aligning'?'Colocá el teléfono en la frente':phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
+   const word=needsRotation?'Girá el teléfono':phase==='aligning'?'Listos…':phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
    const score=turn?.results.filter(x=>x.result==='correct').length||0;
    const progress=match?Math.max(0,Math.min(1,seconds/match.duration)):0;
-   return <SafeAreaView style={[styles.safe,activeStyle]} edges={['left','right','top','bottom']}><StatusBar hidden style="light"/>{platformNative&&['countdown','play'].includes(phase)&&<KeepOn/>}
-     <View style={styles.gameHeader}><View style={styles.gameTeam}><View style={[styles.teamDot,{backgroundColor:info?.team.color||C.accent}]}/><Text numberOfLines={1} style={styles.gameTeamName}>{info?.team.name||'Ronda'}</Text></View><Text style={styles.gameTimer} accessibilityLabel={'Tiempo restante '+formatTime(seconds)}>{formatTime(seconds)}</Text><View style={styles.scorePill}><FIcon name="checkmark-circle-outline" color={C.good} size={19}/><Text style={styles.scoreText}>{score}</Text></View><IconButton name={storage.prefs.sound?'volume-high-outline':'volume-mute-outline'} label={storage.prefs.sound?'Silenciar efectos':'Activar efectos'} onPress={()=>updatePref('sound',!storage.prefs.sound)}/><IconButton name="close" label="Terminar turno" onPress={()=>{if(!platformNative){finish();return}if(phaseRef.current==='countdown'){remainingMs.current=(matchRef.current?.duration||60)*1000;clearClock();setPhase('paused')}else if(phaseRef.current==='play'){remainingMs.current=Math.max(0,deadlineRef.current-now());clearClock();setPhase('paused')}Alert.alert('¿Terminar turno?','Se conservarán los aciertos.',[{text:'Continuar',style:'cancel',onPress:resume},{text:'Terminar',onPress:finish}])}}/></View>
+   return <SafeAreaView style={[styles.safe,activeStyle]} edges={['left','right','top','bottom']}><StatusBar hidden style="light"/>{platformNative&&['aligning','countdown','play'].includes(phase)&&<KeepOn/>}
+     <View style={styles.gameHeader}><View style={styles.gameTeam}><View style={[styles.teamDot,{backgroundColor:info?.team.color||C.accent}]}/><Text numberOfLines={1} style={styles.gameTeamName}>{info?.team.name||'Ronda'}</Text></View><Text style={styles.gameTimer} accessibilityLabel={'Tiempo restante '+formatTime(seconds)}>{formatTime(seconds)}</Text><View style={styles.scorePill}><FIcon name="checkmark-circle-outline" color={C.good} size={19}/><Text style={styles.scoreText}>{score}</Text></View><IconButton name={storage.prefs.sound?'volume-high-outline':'volume-mute-outline'} label={storage.prefs.sound?'Silenciar efectos':'Activar efectos'} onPress={()=>updatePref('sound',!storage.prefs.sound)}/><IconButton name="close" label="Terminar turno" onPress={()=>{if(!platformNative){finish();return}if(['aligning','countdown','preparing'].includes(phaseRef.current)){remainingMs.current=(matchRef.current?.duration||60)*1000;clearClock();setPhase('paused')}else if(phaseRef.current==='play'){remainingMs.current=Math.max(0,deadlineRef.current-now());clearClock();setPhase('paused')}Alert.alert('¿Terminar turno?','Se conservarán los aciertos.',[{text:'Continuar',style:'cancel',onPress:resume},{text:'Terminar',onPress:finish}])}}/></View>
      <View style={styles.progressTrack}><View style={[styles.progressFill,{width:(progress*100)+'%',backgroundColor:seconds<=10?C.bad:C.accent}]}/></View>
      <View style={styles.gameCenter}><Text style={styles.gameEyebrow}>{label.toUpperCase()}</Text><View style={styles.wordBox} onLayout={e=>setWordBox({width:e.nativeEvent.layout.width,height:e.nativeEvent.layout.height})}><Text adjustsFontSizeToFit minimumFontScale={.20} numberOfLines={width>height?4:6} style={[styles.gameWord,Platform.OS==='web'&&{overflowWrap:'anywhere',wordBreak:'break-word'},{fontSize:wordFontSize(wordBox.width,wordBox.height,word,width>height?4:6),color:resultColor}]}>{word}</Text></View>
-       {phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} icon="play" style={{minWidth:180}}/>:null}
+       {needsRotation?<Text style={styles.gameHint}>Girá 90° y sostené el teléfono horizontal. Si no gira la pantalla, desactivá el bloqueo de rotación.</Text>:phase==='aligning'?<Text style={styles.gameHint}>Sostené el teléfono horizontal, pantalla hacia el equipo, hasta que empiece la cuenta.</Text>:phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} disabled={!canStartLandscape(landscape,sensorStatus,positionReady)} icon="play" style={{minWidth:180}}/>:null}
      </View>
-     <View style={styles.gameActions}><Button title="Pasar" icon="arrow-up" kind="secondary" style={styles.gameAction} disabled={phase!=='play'||!!feedback} onPress={()=>mark('passed')}/><Button title="Acerté" icon="arrow-down" style={[styles.gameAction,{backgroundColor:C.good}]} disabled={phase!=='play'||!!feedback} onPress={()=>mark('correct')}/></View>
-     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?'Pantalla abajo: acierto. Arriba: pasar. Regresá al centro.':sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':'Usá los botones. El sensor no está activo.'}</Text>
+     <View style={styles.gameActions}><Button title="Pasar" icon="arrow-up" kind="secondary" style={styles.gameAction} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('passed')}/><Button title="Acerté" icon="arrow-down" style={[styles.gameAction,{backgroundColor:C.good}]} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('correct')}/></View>
+     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?'Pantalla hacia el suelo: acierto. Hacia el cielo: pasar. Regresá al centro.':sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':'Usá los botones. El sensor no está activo.'}</Text>
      </SafeAreaView>
  }
- if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?'Calibración guardada para '+(calibration.posture==='landscape'?'horizontal':'esta posición')+'.':sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono en el centro unos segundos.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
+ if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?'Gestos verificados en horizontal.':sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono horizontal, con la pantalla hacia el equipo.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
  if(screen==='turn'&&info)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Siguiente turno','Ronda '+info.round+' de '+info.total,()=>setScreen('home'))}{scroll(<><View style={[styles.turnHero,{borderColor:info.team.color}]}><View style={[styles.turnIcon,{backgroundColor:info.team.color}]}><FIcon name="people-outline" color={C.bg} size={36}/></View><Text style={styles.eyebrow}>LE TOCA A</Text><Text style={styles.teamHero}>{info.team.name}</Text><Text style={styles.centerMuted}>{match.category} · {match.duration} segundos</Text></View><Panel><Text style={styles.textStrong}>Cómo jugar este turno</Text><Text style={styles.sub}>Una persona sostiene el teléfono sobre la frente. Su equipo da pistas sin decir la palabra. Cambien de persona en la siguiente ronda.</Text></Panel>{board(true)}<Button title="Probar inclinación" kind="secondary" icon="phone-landscape-outline" onPress={()=>openCalibration('turn')}/></>)}<View style={styles.footer}><Button title="Empezar turno" icon="play" onPress={beginRound}/></View></SafeAreaView>;
  if(screen==='results'&&last)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Resultado del turno','Ronda '+last.round+' · '+last.teamName)}{scroll(<><View style={styles.resultHero}><FIcon name="trophy-outline" color={C.accent} size={48}/><Text style={styles.bigScore}>{last.correct}</Text><Text style={styles.sectionTitle}>Aciertos</Text><Text style={styles.centerMuted}>{last.passed} {last.passed===1?'tarjeta pasada':'tarjetas pasadas'}</Text></View>{board(true)}<Section title="Tarjetas del turno"><Panel>{last.results.length?last.results.map((r,i)=><View style={styles.cardResult} key={i}><Text style={styles.resultWord}>{r.word}</Text><FIcon name={r.result==='correct'?'checkmark-circle':'arrow-forward-circle-outline'} color={r.result==='correct'?C.good:C.bad}/></View>):<Text style={styles.sub}>No se registraron tarjetas.</Text>}</Panel></Section></>)}<View style={styles.footer}><Button title={info?'Siguiente equipo':'Ver clasificación final'} icon={info?'arrow-forward':'trophy-outline'} onPress={()=>setScreen(info?'turn':'leaderboard')}/></View></SafeAreaView>;
  if(screen==='leaderboard'&&match){
