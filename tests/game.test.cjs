@@ -98,3 +98,32 @@ test('sound cues are distinct, unlock on user action and respect mute',async()=>
   h.run("toggleSound();playSfx('correct')");assert.equal(h.run('frequencies.length'),3);
   assert.equal(h.element('soundToggle').attributes['aria-pressed'],'false');
 });
+test('portrait and both landscape grips trigger the same physical tilt and no in-plane rotation score',async()=>{
+  const h=harness();h.element('motionMode').value='motion';h.element('duration').value='60';await h.run('start()');h.advance(3000);
+  const sample=(x,y,z)=>h.run('motionHandler({accelerationIncludingGravity:{x:'+x+',y:'+y+',z:'+z+'}})');
+  const series=(x,y,z,n=8)=>{for(let i=0;i<n;i++){sample(x,y,z);h.advance(70)}};
+  series(0,9.81,0);assert.equal(h.run('posture'),'portrait');
+  series(9.81,0,0);assert.equal(h.run('posture'),'landscape');assert.equal(h.run('records.length'),0);
+  series(7,0,-7);assert.equal(h.run('records[0].result'),'correct');
+  series(9.81,0,0,14);series(7,0,7);assert.equal(h.run('records[1].result'),'passed');
+  series(-9.81,0,0,14);series(-7,0,-7);assert.equal(h.run('records[2].result'),'correct');
+  series(0,9.81,0,14);assert.equal(h.run('posture'),'portrait');assert.equal(h.run('records.length'),3);
+  series(0,7,7);assert.equal(h.run('records[3].result'),'passed');
+});
+test('guided test learns reverse sensor sign locally and maintains separate portrait calibration',async()=>{
+  const h=harness();h.element('motionMode').value='motion';await h.run('testMotion()');
+  const series=(x,y,z,n=9)=>{for(let i=0;i<n;i++){h.run('motionHandler({accelerationIncludingGravity:{x:'+x+',y:'+y+',z:'+z+'}})');h.advance(70)}};
+  series(9.81,0,0);series(7,0,7); // user follows downward instruction; this device reports positive
+  series(9.81,0,0,14);series(7,0,-7);
+  assert.equal(h.run("calibrations['motion:landscape']"),1);assert.equal(h.run("calibrations['motion:portrait']"),undefined);
+  h.element('duration').value='60';await h.run('start()');h.advance(3000);
+  series(-9.81,0,0);series(-7,0,7);assert.equal(h.run('records[0].result'),'correct');
+  series(0,9.81,0,14);series(0,7,-7);assert.equal(h.run('records[1].result'),'correct');
+});
+test('motion gravity takes precedence when orientation and motion are both delivered',async()=>{
+  const h=harness();h.element('motionMode').value='motion';h.element('duration').value='60';await h.run('start()');h.advance(3000);
+  for(let i=0;i<9;i++){h.run("motionHandler({accelerationIncludingGravity:{x:9.81,y:0,z:0}});orientationHandler({beta:90,gamma:0})");h.advance(70)}
+  assert.equal(h.run('sensorSource'),'motion');assert.equal(h.run('posture'),'landscape');
+  for(let i=0;i<7;i++){h.run("motionHandler({accelerationIncludingGravity:{x:7,y:0,z:-7}});orientationHandler({beta:0,gamma:35})");h.advance(70)}
+  assert.equal(h.run('records.length'),1);assert.equal(h.run('records[0].result'),'correct');
+});

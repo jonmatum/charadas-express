@@ -38,11 +38,11 @@
 <label class="field" for="duration">Duración<select id="duration"><option value="30">30 segundos</option><option value="60" selected>60 segundos</option><option value="90">90 segundos</option><option value="120">120 segundos</option></select></label>
 <label class="field" for="motionMode">Controles<select id="motionMode"><option value="motion">Movimiento + botones</option><option value="buttons">Solo botones</option><option value="inverse">Inclinación invertida</option></select></label>
 </div>
-<div id="motionSetup" class="motion-setup"><button id="checkMotion" class="secondary" type="button">📱 Activar y probar inclinación</button><p id="sensorStatus" class="sensor-status" aria-live="polite">Si vas a usar el movimiento, activalo aquí. Poné el teléfono vertical, en horizontal frente a tu cara, e incliná la pantalla hacia el suelo y el cielo.</p><div id="tiltMeter" class="debug-tilt" hidden><span id="tiltDot"></span></div><div id="sensorChecks" class="sensor-checks" hidden><span id="checkCenter">○ Centro</span><span id="checkDown">○ Abajo / acierto</span><span id="checkUp">○ Arriba / pasar</span></div></div>
+<div id="motionSetup" class="motion-setup"><button id="checkMotion" class="secondary" type="button">📱 Activar y probar inclinación</button><p id="sensorStatus" class="sensor-status" aria-live="polite">Probá y calibrá el móvil en la misma posición en que vas a jugar (preferiblemente horizontal). La pantalla debe mirar hacia afuera; incliná toda la pantalla hacia el suelo y luego el cielo.</p><div id="tiltMeter" class="debug-tilt" hidden><span id="tiltDot"></span></div><div id="sensorChecks" class="sensor-checks" hidden><span id="checkCenter">○ Centro</span><span id="checkDown">○ Abajo / acierto</span><span id="checkUp">○ Arriba / pasar</span></div></div>
 <div class="sound-row"><span>Efectos de sonido</span><button id="soundToggle" type="button" aria-pressed="true">🔊 Activados</button></div>
 <button id="start" class="primary">¡A jugar! →</button>
 <p id="notice" aria-live="polite" class="msg"></p>
-<details class="help"><summary>¿Cómo se juega?</summary><p>Elegí una categoría, girá el teléfono en horizontal y ponelo frente a tu frente, con la pantalla hacia las demás personas. No mirés la palabra. Ellas te dan pistas sin decirla. Incliná la pantalla hacia el suelo al acertar y hacia el cielo para pasar; volvé a la posición vertical después de cada gesto. No basta girar el teléfono de vertical a horizontal. También podés usar los botones en todo momento. Si el sensor funciona al revés, probá el modo invertido.</p></details>
+<details class="help"><summary>¿Cómo se juega?</summary><p>Elegí una categoría, girá el teléfono en horizontal y ponelo frente a tu frente, con la pantalla hacia las demás personas. No mirés la palabra. Ellas te dan pistas sin decirla. Incliná la pantalla hacia el suelo al acertar y hacia el cielo para pasar; volvé a la posición central después de cada gesto. Podés calibrar horizontal o vertical usando la prueba antes de empezar. No basta girar el teléfono de vertical a horizontal. También podés usar los botones en todo momento. Si cambia de orientación, volvé a centrar el teléfono. Si el sentido no coincide, repetí la prueba guiada o usá el modo invertido.</p></details>
 <p class="mini">Sin registro, sin datos enviados. Todo el juego ocurre en tu dispositivo.</p>
 </section>
 <section id="play" class="play" hidden aria-label="Partida">
@@ -75,7 +75,9 @@ const $=id=>document.getElementById(id);
 const allWords=[...new Set(packs.flatMap(p=>p.words||[]))];
 let selected='mix',queue=[],current='',records=[],deckName='',duration=60,phase='home',deadline=0,clockId=0,countdownId=0,transitionId=0,roundToken=0,mode='motion';
 let motionEnabled=false,motionObserved=false,baseline=null,neutralSince=0,armed=false,gestureStart=0,gestureDir=0,lastAction=0,wakeLock=null;
-let permissionState='idle',testingMotion=false,sensorSource='',lastSensorAt=-Infinity,lastOrientationAt=-Infinity,sensorCheckToken=0;
+let permissionState='idle',testingMotion=false,sensorSource='',lastSensorAt=-Infinity,lastOrientationAt=-Infinity,lastMotionAt=-Infinity,sensorCheckToken=0;
+let posture='unknown',testCalibrationDir=0,calibrationKey='',calibrations={};
+try{const saved=JSON.parse(localStorage.getItem('charadas-calibration-v1')||'{}');if(saved&&typeof saved==='object')for(const [key,value] of Object.entries(saved))if(/^(motion|orientation):(landscape|portrait|unknown)$/.test(key)&&(value===1||value===-1))calibrations[key]=value}catch{}
 let installPrompt=null;
 let testResults={center:false,down:false,up:false},lastTestMessage='',audioContext=null,soundEnabled=true,lastTick=-1;
 try{soundEnabled=localStorage.getItem('charadas-sound')!=='off'}catch{}
@@ -119,7 +121,7 @@ function orientationHint(){
   $('orient').textContent=text;
 }
 window.addEventListener('resize',orientationHint);
-function resetSensor(){baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;lastAction=0;sensorSource='';lastSensorAt=-Infinity;lastOrientationAt=-Infinity}
+function resetSensor(){baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;lastAction=0;sensorSource='';lastSensorAt=-Infinity;lastOrientationAt=-Infinity;lastMotionAt=-Infinity;posture='unknown'}
 function sensorStatus(text,kind=''){const e=$('sensorStatus');e.textContent=text;e.className='sensor-status'+(kind?' '+kind:'')}
 async function requestMotion(){
   if(mode==='buttons')return false;
@@ -131,30 +133,53 @@ async function requestMotion(){
   const granted=results.some(r=>r.status==='fulfilled'&&r.value==='granted');
   permissionState=granted?'granted':'denied';return granted;
 }
-function degreesFromZ(z){return Math.asin(Math.max(-1,Math.min(1,z/9.81)))*180/Math.PI}
+function degreesFromZ(z,norm=9.81){return Math.asin(Math.max(-1,Math.min(1,z/norm)))*180/Math.PI}
+// The normal of the screen is its Z axis, whether the phone is in portrait,
+// landscape-left or landscape-right. X/Y distinguish the physical posture.
+function postureFromXY(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return'unknown';
+  if(Math.max(Math.abs(x),Math.abs(y))<.4)return'unknown';
+  if(Math.abs(x)>Math.abs(y)*1.18)return'landscape';
+  if(Math.abs(y)>Math.abs(x)*1.18)return'portrait';
+  return'unknown';
+}
 function orientationHandler(e){
   if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
-  const rad=Math.PI/180;const z=9.81*Math.cos(e.beta*rad)*Math.cos(e.gamma*rad);
-  lastOrientationAt=performance.now();handleTilt(degreesFromZ(z),'orientation');
+  if(performance.now()-lastMotionAt<450)return;
+  const rad=Math.PI/180,b=e.beta*rad,g=e.gamma*rad;
+  const x=-Math.cos(b)*Math.sin(g),y=Math.sin(b),z=Math.cos(b)*Math.cos(g);
+  lastOrientationAt=performance.now();handleTilt(degreesFromZ(z,1),'orientation',postureFromXY(x,y));
 }
 function motionHandler(e){
   const g=e.accelerationIncludingGravity;if(!g||!Number.isFinite(g.z))return;
-  // Gyroscope orientation is preferred when fresh, but gravity works if unavailable.
-  if(performance.now()-lastOrientationAt<400)return;
-  handleTilt(degreesFromZ(g.z),'motion');
+  const complete=Number.isFinite(g.x)&&Number.isFinite(g.y);
+  const norm=complete?Math.hypot(g.x,g.y,g.z):9.81;
+  if(norm<4||norm>18)return;
+  lastMotionAt=performance.now();
+  // Prefer the measured gravity vector over Euler angles when both are available.
+  handleTilt(degreesFromZ(g.z,norm),'motion',postureFromXY(complete?g.x/norm:NaN,complete?g.y/norm:NaN));
 }
+function currentCalibrationKey(){return sensorSource+':'+posture}
+function downDirection(){return calibrations[currentCalibrationKey()]??-1}
+function clearTestProgress(){testResults={center:false,down:false,up:false};testCalibrationDir=0;calibrationKey='';lastTestMessage='';showTestResult()}
 function updateTestCheck(id,done,label){const e=$(id);e.className=done?'ok':'';e.textContent=(done?'✓ ':'○ ')+label}
 function showTestResult(){
   updateTestCheck('checkCenter',testResults.center,'Centro');updateTestCheck('checkDown',testResults.down,'Abajo / acierto');updateTestCheck('checkUp',testResults.up,'Arriba / pasar');
-  if(testResults.center&&testResults.down&&testResults.up){if(lastTestMessage!=='done'){lastTestMessage='done';sensorStatus('✓ ¡Prueba completa! Detectamos centro, abajo y arriba. Ya podés jugar.','ready');playSfx('correct')}return}
-  const msg=!testResults.center?'Mantené el teléfono en posición vertical, con la pantalla hacia afuera.':!testResults.down?'Centro calibrado. Incliná la pantalla hacia el suelo y volvé al centro.':'¡Abajo detectado! Ahora incliná la pantalla al cielo y volvé al centro.';
+  if(testResults.center&&testResults.down&&testResults.up){if(lastTestMessage!=='done'){lastTestMessage='done';sensorStatus('✓ ¡Prueba completa! Calibración guardada para esta posición. Ya podés jugar.','ready');playSfx('correct')}return}
+  const pose=posture==='landscape'?'horizontal':posture==='portrait'?'vertical':'en la posición de juego';const msg=!testResults.center?'Sostené el teléfono '+pose+' con la pantalla hacia afuera, perpendicular al suelo.':!testResults.down?'Centro calibrado ('+pose+'). Incliná la pantalla hacia el suelo y volvé al centro.':'¡Abajo detectado! Volvé al centro y luego incliná la pantalla hacia el cielo.';
   if(lastTestMessage!==msg){lastTestMessage=msg;sensorStatus(msg,'ready')}
 }
-function handleTilt(angle,source){
+function handleTilt(angle,source,detectedPosture='unknown'){
   const testing=testingMotion&&phase==='home';
   if((!testing&&!['countdown','playing'].includes(phase))||!motionEnabled||!Number.isFinite(angle))return;
   const now=performance.now();
-  if(sensorSource!==source){sensorSource=source;baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0}
+  if(sensorSource!==source){const hadSource=!!sensorSource;sensorSource=source;baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;posture='unknown';if(hadSource&&testing)clearTestProgress()}
+  // A change of screen posture at the neutral, upright position is not a guess.
+  // Re-arm at the new center before accepting a gesture.
+  if(Math.abs(angle)<20&&detectedPosture!=='unknown'&&posture!==detectedPosture){
+    const hadPosture=posture!=='unknown';posture=detectedPosture;baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;
+    if(hadPosture&&testing)clearTestProgress();
+  }
   lastSensorAt=now;
   if(!motionObserved){motionObserved=true;orientationHint()}
   if(testing){$('tiltMeter').hidden=false;$('tiltDot').style.left=(50+Math.max(-43,Math.min(43,angle/2)))+'%'}
@@ -175,19 +200,25 @@ function handleTilt(angle,source){
   if(dir!==gestureDir){gestureDir=dir;gestureStart=now;return}
   if(now-gestureStart>=100){
     armed=false;lastAction=now;
-    const correct=(mode==='inverse'?dir===1:dir===-1);
-    if(testing){if(correct){if(!testResults.down)playSfx('correct');testResults.down=true}else{if(!testResults.up)playSfx('passed');testResults.up=true}showTestResult()}
-    else mark(correct?'correct':'passed');
+    if(testing){
+      // First directed gesture is explicitly downward. Learn its sensor sign;
+      // do not assume that the browser reports the same sign on every device.
+      if(!testResults.down){testCalibrationDir=dir;calibrationKey=currentCalibrationKey();testResults.down=true;playSfx('correct');showTestResult()}
+      else if(!testResults.up&&dir===-testCalibrationDir&&currentCalibrationKey()===calibrationKey){testResults.up=true;calibrations[calibrationKey]=testCalibrationDir;try{localStorage.setItem('charadas-calibration-v1',JSON.stringify(calibrations))}catch{}playSfx('passed');showTestResult()}
+      else if(dir===testCalibrationDir&&!testResults.up){sensorStatus('Ese fue el mismo movimiento. Volvé al centro e incliná hacia el lado contrario (pantalla hacia el cielo).','warn')}
+    }else{
+      const expected=mode==='inverse'?-downDirection():downDirection();
+      mark(dir===expected?'correct':'passed')
+    }
   }
 }
 window.addEventListener('deviceorientation',orientationHandler,{passive:true});
 window.addEventListener('devicemotion',motionHandler,{passive:true});
 async function testMotion(){
-  mode=$('motionMode').value;
-  if(mode==='buttons'){mode='motion';$('motionMode').value='motion'}
+  mode='motion';$('motionMode').value='motion';
   const token=++sensorCheckToken;unlockAudio();
   testingMotion=true;motionObserved=false;resetSensor();$('tiltMeter').hidden=true;$('sensorChecks').hidden=false;
-  testResults={center:false,down:false,up:false};lastTestMessage='';updateTestCheck('checkCenter',false,'Centro');updateTestCheck('checkDown',false,'Abajo / acierto');updateTestCheck('checkUp',false,'Arriba / pasar');
+  testResults={center:false,down:false,up:false};testCalibrationDir=0;calibrationKey='';lastTestMessage='';updateTestCheck('checkCenter',false,'Centro');updateTestCheck('checkDown',false,'Abajo / acierto');updateTestCheck('checkUp',false,'Arriba / pasar');
   sensorStatus('Solicitando permiso para usar los sensores…');
   const granted=await requestMotion();if(token!==sensorCheckToken)return;
   motionEnabled=granted;

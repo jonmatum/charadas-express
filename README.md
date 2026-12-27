@@ -5,7 +5,7 @@ Juego web familiar de charadas en español. Pon el teléfono en horizontal sobre
 ## Jugar
 
 - Selecciona una categoría (o crea tu propio mazo), duración y controles.
-- En un dispositivo compatible, pulsa «Activar y probar inclinación», permite acceso al movimiento, sostén el teléfono vertical y comprueba que los tres indicadores (centro, abajo y arriba) se marcan. En iPhone, abre la URL directamente en Safari si el navegador interno de otra app no transmite los sensores. Inclina la pantalla hacia abajo para acertar o hacia arriba para pasar y vuelve al centro. El modo invertido adapta dispositivos con signos del sensor distintos.
+- En un dispositivo compatible, pulsa «Activar y probar inclinación», permite acceso al movimiento, sostén el teléfono vertical y comprueba que los tres indicadores (centro, abajo y arriba) se marcan. En iPhone, abre la URL directamente en Safari si el navegador interno de otra app no transmite los sensores. Inclina la pantalla hacia abajo para acertar o hacia arriba para pasar y vuelve al centro. La prueba guiada aprende el sentido del sensor para la postura física horizontal o vertical y lo guarda localmente. Si cambias de postura, el juego vuelve a calibrar el centro sin sumar puntos; el modo invertido permite invertir manualmente el sentido.
 - Los botones siempre funcionan y las flechas del teclado son una alternativa.
 - Consulta los resultados al acabar la ronda. Hay efectos sonoros diferentes para el conteo, aciertos, pases y fin de tiempo; se pueden silenciar en cualquier momento.
 
@@ -35,4 +35,4 @@ Proyecto original independiente, inspirado en la dinámica general de las charad
 
 ## Pruebas
 
-`node --test tests/game.test.cjs` comprueba el temporizador, las tarjetas sin repetición, el puntaje y la lógica de movimiento con muestras sintéticas. También cubre la orientación y la solicitud de permisos con eventos simulados. Valida los sensores físicos desde un teléfono compatible en HTTPS.
+`node --test tests/game.test.cjs` comprueba el temporizador, las tarjetas sin repetición, el puntaje y la lógica de movimiento con muestras sintéticas. También cubre el uso vertical y ambos lados del horizontal, la prioridad de sensores, el aprendizaje del sentido de inclinación y la solicitud de permisos con eventos simulados. Valida los sensores físicos desde un teléfono compatible en HTTPS.
