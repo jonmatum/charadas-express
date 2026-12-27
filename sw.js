@@ -1,14 +1,20 @@
 'use strict';
-const CACHE='charadas-express-v5';
-const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('charadas-express-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
+const PREFIX='charadas-pwa-next:'+self.registration.scope+':';
+const CACHE=PREFIX+"8b41f99b6b4a360e";
+const FILES=["./_expo/static/js/web/index-140c356e09d8c944623e35ab38f00854.js","./assets/assets/icon.f748ee9787d97e20acaf768bbb1b1c13.png","./assets/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.b4eb097d35f44ed943676fd56f6bdc51.ttf","./favicon.ico","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png","./index.html","./manifest.webmanifest","./metadata.json","./sounds/correct.wav","./sounds/count.wav","./sounds/end.wav","./sounds/pass.wav","./sounds/start.wav","./sounds/tick.wav"];
+const SCOPE=new URL(self.registration.scope);
+const ASSETS=new Set(FILES.map(file=>new URL(file,SCOPE).href));
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
+self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
-  if(event.request.method!=='GET')return;
-  const url=new URL(event.request.url);
-  if(url.origin!==self.location.origin||!url.pathname.startsWith(new URL(self.registration.scope).pathname))return;
-  event.respondWith(fetch(event.request).then(response=>{
-    if(response.ok){const copy=response.clone();event.waitUntil(caches.open(CACHE).then(cache=>cache.put(event.request,copy)))}
-    return response
-  }).catch(()=>caches.match(event.request).then(response=>response||(event.request.mode==='navigate'?caches.match('./index.html'):Response.error()))));
+ const req=event.request,url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+ // A root-scoped worker must not answer navigation or assets from isolated preview paths.
+ const shell=url.pathname===SCOPE.pathname||url.pathname===new URL('index.html',SCOPE).pathname;
+ if(req.mode==='navigate'?!shell:!ASSETS.has(url.href))return;
+ event.respondWith(caches.open(CACHE).then(async cache=>{
+   if(req.mode==='navigate')return (await cache.match('./index.html'))||fetch(req);
+   const hit=await cache.match(req);if(hit)return hit;
+   return fetch(req);
+ }));
 });

@@ -1,42 +1,28 @@
-# Charadas Express 🎭
+# Charadas Express
 
-Juego web familiar de charadas en español. Pon el teléfono en horizontal sobre tu frente para que el resto del equipo lea la palabra y te dé pistas. Cada acierto suma un punto; pasa las tarjetas difíciles antes de que termine el tiempo.
+[Jugar e instalar Charadas Express](https://jonmatum.github.io/charadas-express/)
 
-## Jugar
+Juego familiar para pasar un teléfono de persona a persona. Sin anuncios ni cuentas de jugadores. Modos rápido y por equipos (2–12 equipos, rondas configurables), palabras originales, mazos personalizados, efectos de sonido e iconos vectoriales.
 
-- Selecciona una categoría (o crea tu propio mazo), duración y controles.
-- En un dispositivo compatible, pulsa «Activar y probar inclinación», permite acceso al movimiento, sostén el teléfono vertical y comprueba que los tres indicadores (centro, abajo y arriba) se marcan. En iPhone, abre la URL directamente en Safari si el navegador interno de otra app no transmite los sensores. Inclina la pantalla hacia abajo para acertar o hacia arriba para pasar y vuelve al centro. La prueba guiada aprende el sentido del sensor para la postura física horizontal o vertical y lo guarda localmente. Si cambias de postura, el juego vuelve a calibrar el centro sin sumar puntos; el modo invertido permite invertir manualmente el sentido.
-- Los botones siempre funcionan y las flechas del teclado son una alternativa.
-- Consulta los resultados al acabar la ronda. Hay efectos sonoros diferentes para el conteo, aciertos, pases y fin de tiempo; se pueden silenciar en cualquier momento.
+## Cómo jugar
 
-Las palabras son originales y se barajan sin repeticiones durante la ronda. No hay registro, anuncios ni servidor. La app es estática, usa rutas relativas y puede funcionar sin conexión después de una primera carga HTTPS. El acceso a los sensores depende del navegador y del dispositivo.
+1. Elegí la categoría, duración y equipos.
+2. Colocá el teléfono horizontal en la frente, pantalla hacia el grupo. En la PWA, la primera vez con sensores, seguí la calibración guiada: centro, suelo, centro, cielo.
+3. Inclinar la pantalla hacia el suelo registra un acierto; inclinarla hacia el cielo pasa la palabra. Volvé al centro. También se puede jugar con botones.
+4. La ronda espera la posición horizontal y se pausa al girar a vertical.
 
-## Instalar como app (PWA)
+## Instalar sin App Store
 
-- En iPhone/iPad, abre el enlace en Safari → Compartir → Agregar a pantalla de inicio → Agregar. Si aparece «Abrir como app web», actívalo.
-- En Chrome/Android, pulsa **Instalar** en el juego, o usa el menú del navegador.
-- Si conservas un acceso directo de una versión anterior, puedes quitarlo y agregarlo de nuevo para obtener el nuevo icono.
+- iPhone: abrir en Safari, pulsar Compartir → Agregar a pantalla de inicio → Abrir como app web (si aparece) → Agregar.
+- Android y navegadores compatibles: el botón de instalación abre el diálogo del sistema cuando está disponible. Si no, sigue el menú de instalación del navegador.
 
-La PWA utiliza un manifiesto con iconos PNG de 192 y 512 píxeles, un Apple Touch Icon de 180 píxeles y modo standalone. Tras cargar los recursos por primera vez con conexión, el service worker permite jugar sin conexión. Las mejoras se buscan automáticamente al volver a abrir el juego.
+La primera carga con conexión precachea los archivos locales. El juego puede funcionar sin internet después. No exige una suscripción.
 
-## Desarrollo
+## Código y QA
 
-```sh
-python3 -m http.server 8000
-```
+- Fuente compartida Expo/React Native: [rama pwa-next](https://github.com/jonmatum/charadas-express/tree/pwa-next/native) y [PR #8](https://github.com/jonmatum/charadas-express/pull/8); fuente nativa independiente [PR #6](https://github.com/jonmatum/charadas-express/pull/6).
+- Revisión de lanzamiento: `6374852442bbf4208e4027969fac4d10bed140d3`.
+- 22 tests unitarios, QA Chromium de equipos, ambos sentidos de gravedad, calibración persistente, orientación, sonido/mute, denegación de permisos, instalación y juego offline; el propietario probó la versión corregida en Safari iPhone y confirmó que funcionaba.
+- La carpeta raíz contiene el artefacto estático publicado. Para regenerarlo desde la rama fuente, ejecutar `npm ci`, `PWA_BASE_PATH=/charadas-express npm run bundle:pwa` y `PWA_BASE_PATH=/charadas-express npm run test:web` dentro de `native/`. `node --test tests/release.test.cjs` valida el artefacto publicado.
+- Las rutas de prueba anteriores se conservan independientes. La primera PWA y sus pruebas anteriores están en el commit [bafc296](https://github.com/jonmatum/charadas-express/tree/bafc296d89635f312fd13497c86dd08c6b733489). No usarla como release actual.
 
-Abre `http://localhost:8000`. Para permisos del sensor en un teléfono, usa publicación HTTPS. No se requieren dependencias ni compilación.
-
-## Diseño adaptable
-
-La pantalla de juego usa la altura visible, respeta las áreas de seguridad y ajusta el tamaño real de cada tarjeta para evitar cortes al girar el teléfono. La página de regresión [tests/responsive.html](tests/responsive.html) comprueba tamaños de iPhone, Android, iPad y escritorio con áreas seguras simuladas, textos largos, rotación de la interfaz durante una partida y áreas táctiles.
-
-## GitHub Pages
-
-Publica la rama `main`, carpeta `/ (root)` en **Settings → Pages → Build and deployment → Deploy from a branch**. El archivo `.nojekyll` evita procesamiento innecesario.
-
-Proyecto original independiente, inspirado en la dinámica general de las charadas con teléfono en la frente.
-
-## Pruebas
-
-`node --test tests/game.test.cjs` comprueba el temporizador, las tarjetas sin repetición, el puntaje y la lógica de movimiento con muestras sintéticas. También cubre el uso vertical y ambos lados del horizontal, la prioridad de sensores, el aprendizaje del sentido de inclinación y la solicitud de permisos con eventos simulados. Valida los sensores físicos desde un teléfono compatible en HTTPS.

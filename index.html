@@ -1,310 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14152b">
-<meta name="description" content="Charadas Express: juego de adivinanzas para jugar en familia y con amigos.">
-<title>Charadas Express</title>
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Charadas">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>
-:root{color-scheme:dark;--bg:#14152b;--card:#202344;--text:#faf8ff;--muted:#c2c6e4;--accent:#ffcf71;--purple:#8c7cff;--good:#22a778;--pass:#d15d6f;--line:#373a5c;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0%,#35306c 0,transparent 45%),var(--bg);color:var(--text);min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}button,select,input,textarea{font:inherit}button{cursor:pointer;touch-action:manipulation;color:inherit;border:0;border-radius:16px;min-height:48px;font-weight:800}button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #fdd375;outline-offset:4px}button:disabled{opacity:.45;cursor:not-allowed}button:active:not(:disabled){transform:scale(.98)}[hidden]{display:none!important}.wrap{max-width:760px;margin:auto;padding:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(30px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}.eyebrow{font-size:.76rem;font-weight:900;text-transform:uppercase;letter-spacing:.18em;color:var(--accent)}h1{font-size:clamp(2.45rem,8vw,4.6rem);line-height:.95;letter-spacing:-.07em;margin:.5rem 0 1rem}h1 span{display:block;color:var(--accent)}h2{font-size:1.2rem;margin:0 0 .85rem}p{line-height:1.5}.intro{color:var(--muted);max-width:34rem;margin:0 0 1.6rem}header{display:flex;justify-content:space-between;align-items:start;gap:10px}.badge{background:#30345f;border:1px solid #514d80;border-radius:999px;padding:.5rem .7rem;font-size:.75rem;font-weight:700;white-space:nowrap}fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:850;margin-bottom:12px}.decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.deck{display:flex;text-align:left;align-items:center;gap:10px;min-height:78px;padding:12px;background:var(--card);border:2px solid transparent;border-radius:18px}.deck[aria-pressed="true"]{border-color:var(--accent);background:#36315e}.emoji{font-size:1.75rem;line-height:1}.deck strong,.deck small{display:block}.deck small{color:var(--muted);font-size:.75rem;margin-top:4px}.options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.field{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:.86rem;font-weight:700}select,input,textarea{background:#202344;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:48px;width:100%}.primary{background:var(--accent);color:#22203c;width:100%;padding:14px 20px;font-size:1.12rem;box-shadow:0 8px 25px #12132680}.secondary{background:var(--card);border:1px solid var(--line);padding:12px 18px}.text-btn{background:transparent;color:var(--muted);min-height:44px;padding:8px}.help{margin-top:16px;background:#222542;border-radius:16px;padding:14px;color:var(--muted);font-size:.9rem}.help summary{font-weight:800;color:var(--text);cursor:pointer}.help p{margin:10px 0 0}.custom{margin-top:14px}.custom textarea{min-height:85px;resize:vertical}.msg{min-height:1.4em;color:var(--accent);font-size:.85rem}.play{width:100%;min-height:100vh;min-height:100dvh;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:grid;grid-template-rows:auto 1fr auto;gap:12px;background:linear-gradient(135deg,#312d77,#4b4b9f 55%,#29295d);position:relative;overflow:hidden}.play.feedback-good{background:#117a58}.play.feedback-pass{background:#a03e50}.playbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800}.metric{border-radius:999px;background:#10133650;padding:9px 13px;white-space:nowrap;font-variant-numeric:tabular-nums}.playbar button{background:#10133650;min-height:42px;padding:8px 13px;border-radius:999px}.progress{height:6px;background:#12132a66;border-radius:10px;overflow:hidden;margin-top:8px}.progress span{display:block;height:100%;background:var(--accent);width:100%;transition:width .13s linear}.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px 1vw;min-height:0}.word{font-weight:950;font-size:clamp(2.35rem,10vw,7.2rem);letter-spacing:-.045em;text-wrap:balance;line-height:1.04;overflow-wrap:anywhere;max-width:100%;margin:0}.state-label{font-size:.82rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;margin:0 0 8px;color:#f1eaff}.hint{font-size:clamp(.76rem,2vw,.95rem);color:#f6efff;margin:10px 0 0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.controls button{background:#13143966;padding:11px 14px;min-height:52px;font-size:1rem;border:1px solid #ffffff38}.controls button:first-child{background:#932f4540}.controls button:last-child{background:#0b6d484d}.orient{font-size:.76rem;color:#efefff;text-align:center;margin:7px 0 0}.progress-urgent span{background:#ffacb7}.result-hero{text-align:center;padding:22px 0 12px}.bigscore{font-weight:950;font-size:clamp(4rem,18vw,8rem);line-height:.95;color:var(--accent);letter-spacing:-.07em}.stats{display:flex;justify-content:center;gap:18px;color:var(--muted);margin:12px 0 20px}.chip{background:#27294a;border:1px solid var(--line);border-radius:12px;padding:8px 12px}.history{margin:20px 0;list-style:none;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}.history li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:#222443;border-bottom:1px solid var(--line)}.history li:last-child{border:0}.history li strong{font-size:.9rem}.history .correct{color:#73e8b5}.history .passed{color:#ffafb9}.actions{display:grid;gap:10px}.summary-off{color:var(--muted);text-align:center}.mini{font-size:.8rem;color:var(--muted);text-align:center;margin:20px 0 0}
-@media(orientation:landscape) and (max-height:560px){.play{gap:5px;grid-template-rows:auto 1fr auto}.word{font-size:clamp(2.3rem,8.5vw,6.3rem)}.state-label{font-size:.72rem;margin-bottom:2px}.playbar button,.metric{padding:6px 12px;min-height:34px}.progress{height:5px;margin-top:5px}.controls button{min-height:44px;padding:7px}.hint{margin:4px 0 0}.orient{margin-top:3px}.wrap{padding-top:12px}.decks{grid-template-columns:repeat(4,minmax(0,1fr))}.deck{min-height:66px}.deck .emoji{font-size:1.4rem}}@media(min-width:680px) and (min-height:561px){.decks{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Charadas Express</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  <link rel="icon" href="/charadas-express/favicon.ico"/><meta name="theme-color" content="#14152b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Charadas"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/icon-180.png"><style>html,body,#root{height:100%;background:#14152b}body{overscroll-behavior:none}</style></head>
 
-.install-panel{display:flex;align-items:center;gap:12px;padding:12px;background:#27294c;border:1px solid #4b4e77;border-radius:18px;margin:0 0 20px}.app-icon{width:56px;height:56px;border-radius:13px;flex:none}.install-panel .install-copy{flex:1;min-width:0}.install-copy strong{display:block;font-size:1rem;line-height:1.2}.install-copy small{display:block;font-size:.78rem;color:var(--muted);margin-top:3px}.install-panel button{padding:10px 14px;min-height:42px;border-radius:12px;background:var(--accent);color:#22203c;font-size:.85rem}.install-guide{margin:-10px 0 20px;padding:14px;border-radius:14px;border:1px solid var(--line);background:#202344;color:var(--muted);font-size:.9rem}.install-guide strong{color:var(--text)}.install-guide ol{margin:8px 0;padding-left:23px;line-height:1.6}.motion-setup{display:grid;gap:8px;background:#25284a;padding:13px;border:1px solid var(--line);border-radius:16px;margin:-4px 0 14px}.motion-setup .secondary{width:100%;min-height:42px}.sensor-status{margin:0;color:var(--muted);font-size:.85rem;line-height:1.4}.sensor-status.ready{color:#99e9c9}.sensor-status.warn{color:#ffdaa0}.sensor-tag{display:inline-block;border-radius:999px;padding:5px 10px;background:#14173664;color:#faf8ff;font-size:.74rem;font-weight:800;margin-left:8px}.debug-tilt{height:5px;border-radius:8px;background:#3d4064;position:relative;overflow:hidden}.debug-tilt span{position:absolute;left:50%;height:100%;width:7px;background:#ffd174;border-radius:5px;transform:translateX(-50%);transition:left .1s linear}
-@media(max-width:375px){.install-panel{gap:8px;padding:10px}.app-icon{width:42px;height:42px}.install-panel button{padding:8px}}
-
-.sensor-checks{display:flex;gap:7px;flex-wrap:wrap}.sensor-checks span{border:1px solid var(--line);padding:5px 9px;font-size:.76rem;border-radius:999px;color:var(--muted)}.sensor-checks span.ok{border-color:#61d5a5;color:#9be9c9;background:#184e3a55}.sound-row{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:0 0 14px;background:#25284a;border:1px solid var(--line);border-radius:16px;padding:10px 13px;color:var(--muted);font-size:.85rem}.sound-row button{min-height:42px;padding:7px 13px;background:#332e64;color:var(--text);border:1px solid #6a60a8;border-radius:12px;font-size:.9rem}.playbar #categoryName{min-width:0;max-width:38%;overflow:hidden;text-overflow:ellipsis}.playbar #mutePlay{flex:none;padding:7px 10px;min-width:36px}.playbar #end{flex:none}.playbar #timer,.playbar #liveScore{flex:none}
-@media(max-width:480px){.playbar{gap:4px}.playbar .metric{font-size:.77rem;padding:8px}.playbar #categoryName{max-width:33%}.playbar #mutePlay,.playbar #end{min-height:36px;padding:6px 9px}}
-
-/* Responsive layout: the active round fits the live viewport, even with mobile browser chrome. */
-html{min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden}
-body{min-width:0}body.round-active{overflow:hidden;overscroll-behavior:none}
-.wrap{width:100%;max-width:760px;min-width:0;padding-top:max(22px,var(--safe-top,env(safe-area-inset-top)));padding-bottom:max(30px,var(--safe-bottom,env(safe-area-inset-bottom)));padding-left:max(16px,var(--safe-left,env(safe-area-inset-left)));padding-right:max(16px,var(--safe-right,env(safe-area-inset-right)))}
-.wrap header{flex-wrap:wrap}.deck{min-width:0;gap:8px}.deck>span:last-child{min-width:0;overflow-wrap:anywhere}.deck strong{font-size:clamp(.84rem,3.5vw,1rem)}.deck small{font-size:clamp(.66rem,2.8vw,.76rem)}.field{min-width:0}.field select,.field textarea{max-width:100%;min-width:0}.install-panel{min-width:0}.install-copy{overflow-wrap:anywhere}.install-panel button{flex-shrink:0}.sound-row{flex-wrap:wrap}.actions button{min-width:0}
-.play{width:100%;height:100vh;height:100dvh;min-height:0;max-height:100dvh;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(5px,1.5vh,14px);padding:max(8px,var(--safe-top,env(safe-area-inset-top))) max(10px,var(--safe-right,env(safe-area-inset-right))) max(8px,var(--safe-bottom,env(safe-area-inset-bottom))) max(10px,var(--safe-left,env(safe-area-inset-left)));overflow:hidden}
-.play>*{min-width:0;min-height:0}
-.playbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:clamp(3px,1vw,10px)}
-.playbar #categoryName{min-width:0;max-width:none;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.playbar .metric{min-width:0;line-height:1.2;font-variant-numeric:tabular-nums}
-.playbar #mutePlay,.playbar #end{min-width:44px;min-height:44px;padding:7px 9px}
-.center{width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;padding:2px 4px;justify-content:center;gap:clamp(3px,1vh,8px)}.center>*{flex:none;margin:0}.center .state-label,.center .hint{max-width:100%;overflow-wrap:anywhere;line-height:1.15}.center .hint:empty{display:none}
-.word{width:100%;max-width:100%;min-width:0;flex:none;font-size:clamp(24px,9vw,112px);line-height:1.04;letter-spacing:-.04em;overflow-wrap:anywhere;word-break:normal;text-wrap:balance}
-.controls{gap:9px}.controls button{min-height:44px;padding:8px 10px;white-space:nowrap}.orient{margin:5px 0 0;line-height:1.15;overflow-wrap:anywhere}
-@media(max-width:360px){.wrap{padding-left:max(12px,var(--safe-left,env(safe-area-inset-left)));padding-right:max(12px,var(--safe-right,env(safe-area-inset-right)))}.deck{padding:10px 9px}.deck .emoji{font-size:1.4rem}.options{gap:8px}.playbar .metric{padding:6px;font-size:.72rem}.playbar{gap:3px}.playbar #mutePlay,.playbar #end{padding:5px;min-width:44px}.install-panel{gap:7px;padding:9px}.install-copy strong{font-size:.92rem}}
-@media(orientation:landscape) and (max-height:560px){.wrap{max-width:960px;padding-top:max(12px,var(--safe-top,env(safe-area-inset-top)))}.decks{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}.play{gap:4px}.playbar .metric{padding:7px 12px}.playbar #mutePlay,.playbar #end{min-width:44px;min-height:44px}.center{padding:0 4px;gap:2px}.state-label,.hint{font-size:.76rem}.orient{font-size:.75rem;white-space:normal}.controls button{min-height:44px}.word{font-size:clamp(26px,9vw,140px)}}
-@media(orientation:landscape) and (max-height:330px){.play{gap:3px;padding-top:max(4px,var(--safe-top,env(safe-area-inset-top)));padding-bottom:max(4px,var(--safe-bottom,env(safe-area-inset-bottom)))}.progress{height:4px;margin-top:3px}.controls{gap:8px}.orient{margin-top:3px;font-size:.7rem}.state-label,.hint{font-size:.7rem}.word{line-height:1.01}}
-@media(min-width:900px) and (min-height:560px){.playbar{max-width:1400px;width:100%;margin:auto}.center{max-width:1400px;margin:auto}.controls{max-width:900px;margin:auto}.word{font-size:clamp(44px,9vw,144px)}}
-@media(prefers-reduced-motion:reduce){.word{transition:none}}
-</style>
-</head>
-<body>
-<main>
-<section id="home" class="wrap">
-<header><div class="eyebrow">Juego de fiesta · En español</div><span class="badge">✨ Sin anuncios</span></header>
-<h1>Charadas <span>Express</span></h1>
-<p class="intro">Poné el celular en la frente. Tu equipo da las pistas. ¡Adiviná tantas palabras como podás antes de que se acabe el tiempo!</p>
-<div id="installPanel" class="install-panel" hidden><img class="app-icon" src="apple-touch-icon.png" alt=""><div class="install-copy"><strong>Charadas en tu pantalla de inicio</strong><small>App gratis, sin descargar de una tienda.</small></div><button id="installBtn" type="button">Instalar</button></div>
-<div id="installGuide" class="install-guide" hidden aria-live="polite"><strong id="installHeading">Instalar en tu teléfono</strong><ol id="installSteps"></ol><button id="closeInstall" class="text-btn" type="button">Cerrar ×</button></div>
-<fieldset><legend>Elegí una categoría</legend><div class="decks" id="decks"></div></fieldset>
-<div id="custom" class="custom" hidden><label class="field" for="customWords">Tus palabras (una por línea o separadas por coma; máximo 100 caracteres por tarjeta)<textarea id="customWords" maxlength="20000" placeholder="Montaña rusa&#10;Tortuga&#10;Hacer malabares"></textarea></label></div>
-<div class="options">
-<label class="field" for="duration">Duración<select id="duration"><option value="30">30 segundos</option><option value="60" selected>60 segundos</option><option value="90">90 segundos</option><option value="120">120 segundos</option></select></label>
-<label class="field" for="motionMode">Controles<select id="motionMode"><option value="motion">Movimiento + botones</option><option value="buttons">Solo botones</option><option value="inverse">Inclinación invertida</option></select></label>
-</div>
-<div id="motionSetup" class="motion-setup"><button id="checkMotion" class="secondary" type="button">📱 Activar y probar inclinación</button><p id="sensorStatus" class="sensor-status" aria-live="polite">Probá y calibrá el móvil en la misma posición en que vas a jugar (preferiblemente horizontal). La pantalla debe mirar hacia afuera; incliná toda la pantalla hacia el suelo y luego el cielo.</p><div id="tiltMeter" class="debug-tilt" hidden><span id="tiltDot"></span></div><div id="sensorChecks" class="sensor-checks" hidden><span id="checkCenter">○ Centro</span><span id="checkDown">○ Abajo / acierto</span><span id="checkUp">○ Arriba / pasar</span></div></div>
-<div class="sound-row"><span>Efectos de sonido</span><button id="soundToggle" type="button" aria-pressed="true">🔊 Activados</button></div>
-<button id="start" class="primary">¡A jugar! →</button>
-<p id="notice" aria-live="polite" class="msg"></p>
-<details class="help"><summary>¿Cómo se juega?</summary><p>Elegí una categoría, girá el teléfono en horizontal y ponelo frente a tu frente, con la pantalla hacia las demás personas. No mirés la palabra. Ellas te dan pistas sin decirla. Incliná la pantalla hacia el suelo al acertar y hacia el cielo para pasar; volvé a la posición central después de cada gesto. Podés calibrar horizontal o vertical usando la prueba antes de empezar. No basta girar el teléfono de vertical a horizontal. También podés usar los botones en todo momento. Si cambia de orientación, volvé a centrar el teléfono. Si el sentido no coincide, repetí la prueba guiada o usá el modo invertido.</p></details>
-<p class="mini">Sin registro, sin datos enviados. Todo el juego ocurre en tu dispositivo.</p>
-</section>
-<section id="play" class="play" hidden aria-label="Partida">
-<div><div class="playbar"><span id="categoryName" class="metric"></span><span id="timer" class="metric" aria-label="Tiempo restante">1:00</span><span id="liveScore" class="metric">✓ 0</span><button id="mutePlay" type="button" aria-label="Silenciar efectos" aria-pressed="true">🔊</button><button id="end" aria-label="Terminar partida">✕</button></div><div class="progress" id="progress"><span id="progressFill"></span></div></div>
-<div class="center"><p id="roundLabel" class="state-label">¡Listos!</p><h2 id="word" class="word" aria-live="polite">3</h2><p id="gameHint" class="hint">Poné el celular en la frente</p></div>
-<div><div class="controls"><button id="skip" type="button" disabled>↑ Pasar</button><button id="correct" type="button" disabled>↓ Acerté</button></div><p id="orient" class="orient">Girá el teléfono en horizontal para ver mejor. </p></div>
-</section>
-<section id="results" class="wrap" hidden>
-<div class="eyebrow">¡Tiempo!</div>
-<div class="result-hero"><div class="bigscore" id="score">0</div><h2 id="resultTitle">¡Bien jugado!</h2><div class="stats"><span class="chip" id="countCorrect">✓ 0 aciertos</span><span class="chip" id="countSkipped">↷ 0 pasadas</span></div></div>
-<h2>Tarjetas de la ronda</h2><ul id="history" class="history"></ul><p id="noCards" class="summary-off" hidden>No se marcaron tarjetas.</p>
-<div class="actions"><button id="again" class="primary">Otra ronda</button><button id="homeBtn" class="secondary">Cambiar categoría</button></div>
-</section>
-</main>
-<script>
-'use strict';
-const packs=[
- {id:'mix',name:'Mezcla',emoji:'🎉',desc:'De todo un poco'},
- {id:'animals',name:'Animales',emoji:'🦥',words:'Perezoso|Tiburón|Tucán|Elefante|Jirafa|Cocodrilo|Oso polar|Pingüino|Mono|Camaleón|Mariposa|Pulpo|Gorila|Canguro|Erizo|Zorro|Panda|Tortuga|Pavo real|Flamenco|León|Cebra|Caballo|Colibrí|Medusa|Delfín|Ballena|Ornitorrinco|Iguana|Mapache|Castor|Hormiga|Murciélago|Escorpión|Rinoceronte|Hipopótamo|Rana|Loro|Ajolote|Grillo'.split('|')},
- {id:'actions',name:'Acciones',emoji:'🤸',words:'Bailar salsa|Lavarse los dientes|Hacer malabares|Patinar sobre hielo|Tocar guitarra|Inflar un globo|Cortar el pelo|Abrir un regalo|Armar un rompecabezas|Andar en bicicleta|Saltar la cuerda|Correr una maratón|Hacer yoga|Lavar los platos|Lanzar una pelota|Tocar la batería|Hacer surf|Aplaudir|Estornudar|Cocinar arroz|Pintar una pared|Cepillar un perro|Remar|Dormirse en clase|Hacer una selfie|Construir un castillo de arena|Empacar una maleta|Ser detective|Atarse los zapatos|Hacer una fogata|Pasear un perro|Abrir una sombrilla|Cambiar una llanta|Cazar mariposas|Pescar|Caminar como robot|Hacer un muñeco de nieve|Plantar un árbol|Bostezar|Barrer el piso'.split('|')},
- {id:'food',name:'Comida',emoji:'🍕',words:'Gallo pinto|Pizza|Tacos|Sushi|Helado|Hamburguesa|Tamal|Casado|Panqueques|Ceviche|Papas fritas|Chocolate|Mango|Sandía|Aguacate|Arepa|Enchilada|Granizado|Arroz con leche|Patacones|Olla de carne|Empanada|Nachos|Espaguetis|Palomitas|Batido de fresa|Sandwich|Limonada|Café|Churros|Queso|Manzana|Coco|Piña|Fresas|Donas|Pastel de cumpleaños|Sopa de pollo|Frijoles|Tortilla'.split('|')},
- {id:'tico',name:'Pura vida',emoji:'🇨🇷',words:'Volcán Arenal|Pinto con Lizano|Carreta típica|Pura vida|Sabanero|San José|Puerto Viejo|Monteverde|Pérez Zeledón|La Sabana|Tamales de Navidad|Playa Conchal|Soda tica|Guaria morada|Cerro Chirripó|Catamarán|Romería|Mascaradas|La cimarrona|Feria del agricultor|Chifrijo|Coyol|Catarata La Fortuna|Bulevar|Casado de pollo|Fútbol cinco|Aguadulce|Pez vela|Lapa roja|Irazú|Tortuguero|Poás|Guanacaste|Chorreadas|Marimba|Trompo|Parque Diversiones|Cacao|Perro callejero|Nieve de sorbetera'.split('|')},
- {id:'objects',name:'Cosas',emoji:'🎒',words:'Tarjeta de crédito|Cepillo de dientes|Auriculares|Reloj|Paraguas|Mochila|Telescopio|Microscopio|Sartén|Licuadora|Pelota de tenis|Tabla de surf|Linterna|Maleta|Bicicleta|Borrador|Calculadora|Caja fuerte|Teléfono|Semáforo|Globo terráqueo|Secador|Llave|Candado|Patineta|Gafas de sol|Cámara|Trampolín|Silla de ruedas|Foco|Cafetera|Estufa|Hilo dental|Piano|Parlante|Impresora|Libro|Zapato|Moneda|Carrito del súper'.split('|')},
- {id:'roles',name:'Personajes y oficios',emoji:'🧑‍🚀',words:'Astronauta|Pirata|Mago|Robot|Chef|Bombero|Doctor|Futbolista|Bailarina|Maestra|Detective|Veterinaria|Piloto|Capitán de barco|Científico|Jardinero|Peluquera|Fotógrafo|Arquitecta|Cantante|Presentador de noticias|Carpintero|Panadero|Payaso|Leñador|Dentista|Mecánico|Taxista|Superhéroe|Guardaparques|Bibliotecaria|Pintor|Exploradora|Escultor|Árbitro|Director de orquesta|Montañista|Salvavidas|Escritor|Inventora'.split('|')},
- {id:'places',name:'Lugares y viajes',emoji:'✈️',words:'Aeropuerto|Montaña rusa|Cueva|Museo|Parque acuático|Zoológico|Taj Mahal|Torre Eiffel|Polo Norte|Isla desierta|Mercado|Playa|Biblioteca|Castillo|Bosque nuboso|Hospital|Escuela|Planeta Marte|Cine|Estadio|Tren|Crucero|Parque nacional|Catarata|Desierto|Laguna|Faro|Cocina|Hotel|Rascacielos|Glaciar|Cafetería|Gran Muralla China|Pirámides de Egipto|Cancha de fútbol|Supermercado|Acuario|Funicular|Teatro|Huerto'.split('|')},
- {id:'holiday',name:'Navidad',emoji:'🎄',words:'Regalo|Árbol de Navidad|Estrella|Muñeco de nieve|Papá Noel|Trineo|Reno|Galletas de jengibre|Campana|Luces navideñas|Chimenea|Pesebre|Corona|Tamal|Chocolate caliente|Villancico|Duende|Nochebuena|Bastón de caramelo|Calcetín navideño|Sorpresa|Papel de regalo|Cinta roja|Bola de Navidad|Pan dulce|Farol|Abrazo|Calendario de Adviento|Fuegos artificiales|Año Nuevo'.split('|')},
- {id:'custom',name:'Personalizada',emoji:'✏️',desc:'Tus propias palabras'}
-];
-const $=id=>document.getElementById(id);
-const allWords=[...new Set(packs.flatMap(p=>p.words||[]))];
-let selected='mix',queue=[],current='',records=[],deckName='',duration=60,phase='home',deadline=0,clockId=0,countdownId=0,transitionId=0,roundToken=0,mode='motion';
-let motionEnabled=false,motionObserved=false,baseline=null,neutralSince=0,armed=false,gestureStart=0,gestureDir=0,lastAction=0,wakeLock=null;
-let permissionState='idle',testingMotion=false,sensorSource='',lastSensorAt=-Infinity,lastOrientationAt=-Infinity,lastMotionAt=-Infinity,sensorCheckToken=0;
-let posture='unknown',testCalibrationDir=0,calibrationKey='',calibrations={};
-try{const saved=JSON.parse(localStorage.getItem('charadas-calibration-v1')||'{}');if(saved&&typeof saved==='object')for(const [key,value] of Object.entries(saved))if(/^(motion|orientation):(landscape|portrait|unknown)$/.test(key)&&(value===1||value===-1))calibrations[key]=value}catch{}
-let installPrompt=null;
-let testResults={center:false,down:false,up:false},lastTestMessage='',audioContext=null,soundEnabled=true,lastTick=-1;
-try{soundEnabled=localStorage.getItem('charadas-sound')!=='off'}catch{}
-function updateSoundButtons(){
-  $('soundToggle').textContent=soundEnabled?'🔊 Activados':'🔇 Silenciados';
-  $('soundToggle').setAttribute('aria-pressed',String(soundEnabled));
-  $('mutePlay').textContent=soundEnabled?'🔊':'🔇';
-  $('mutePlay').setAttribute('aria-label',soundEnabled?'Silenciar efectos':'Activar efectos');
-  $('mutePlay').setAttribute('aria-pressed',String(soundEnabled));
-}
-function unlockAudio(){
-  if(!soundEnabled)return;
-  const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
-  try{if(!audioContext)audioContext=new Audio();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{})}catch{}
-}
-function playSfx(name){
-  if(!soundEnabled||!audioContext||audioContext.state!=='running')return;
-  // Original, non-musical sound cues generated locally; no audio downloads.
-  const cues={count:[510,510,.08,'sine',.085],start:[740,880,.15,'sine',.11],correct:[490,980,.19,'sine',.15],passed:[390,170,.18,'triangle',.12],time:[145,90,.32,'triangle',.13],tick:[650,650,.055,'sine',.045],test:[420,700,.13,'sine',.095]};
-  const p=cues[name];if(!p)return;
-  try{const at=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=p[3];osc.frequency.setValueAtTime(p[0],at);osc.frequency.exponentialRampToValueAtTime(p[1],at+p[2]);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(p[4],at+.012);gain.gain.exponentialRampToValueAtTime(.0001,at+p[2]);osc.connect(gain);gain.connect(audioContext.destination);osc.start(at);osc.stop(at+p[2]+.015);osc.onended=()=>{osc.disconnect();gain.disconnect()}}catch{}
-}
-function toggleSound(){soundEnabled=!soundEnabled;try{localStorage.setItem('charadas-sound',soundEnabled?'on':'off')}catch{}updateSoundButtons();if(soundEnabled){unlockAudio();setTimeout(()=>playSfx('test'),80)}}
-
-const prefersReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function renderDecks(){const parent=$('decks');parent.replaceChildren();for(const p of packs){const b=document.createElement('button');b.type='button';b.className='deck';b.dataset.deck=p.id;b.setAttribute('aria-pressed',String(selected===p.id));const icon=document.createElement('span');icon.className='emoji';icon.setAttribute('aria-hidden','true');icon.textContent=p.emoji;const info=document.createElement('span');const title=document.createElement('strong');title.textContent=p.name;const desc=document.createElement('small');desc.textContent=p.desc||p.words.length+' tarjetas';info.append(title,desc);b.append(icon,info);b.addEventListener('click',()=>{selected=p.id;document.querySelectorAll('.deck').forEach(d=>d.setAttribute('aria-pressed',String(d.dataset.deck===selected)));$('custom').hidden=selected!=='custom';$('notice').textContent='';});parent.append(b)}}
-function shuffle(input){const a=[...input];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function show(name){for(const id of ['home','play','results'])$(id).hidden=id!==name;if(document.body)document.body.classList.toggle('round-active',name==='play');window.scrollTo(0,0);if(name==='play')scheduleWordFit()} 
-let fitFrame=0;
-function bestFontSize(min,max,fits){
-  let low=min,high=max,best=min;
-  while(low<=high){const mid=Math.floor((low+high)/2);if(fits(mid)){best=mid;low=mid+1}else high=mid-1}
-  return best;
-}
-function fitWord(){
-  if(!['playing','countdown'].includes(phase))return;
-  const word=$('word'),center=word.parentElement;
-  if(!center||!center.clientHeight||!center.clientWidth||typeof window.getComputedStyle!=='function')return;
-  const style=window.getComputedStyle(center),n=v=>parseFloat(v)||0;
-  const visibleSiblings=[...center.children].filter(c=>c!==word&&window.getComputedStyle(c).display!=='none');
-  const reserved=visibleSiblings.reduce((sum,c)=>sum+c.getBoundingClientRect().height,0)+n(style.rowGap)*visibleSiblings.length;
-  const roomH=Math.max(0,center.clientHeight-n(style.paddingTop)-n(style.paddingBottom)-reserved-2);
-  const roomW=Math.max(0,center.clientWidth-n(style.paddingLeft)-n(style.paddingRight)-1);
-  if(!roomH||!roomW)return;
-  const max=Math.max(14,Math.min(144,Math.floor(roomH/1.04),Math.floor(roomW*.40)));
-  const chosen=bestFontSize(14,max,size=>{
-    word.style.fontSize=size+'px';
-    const rect=word.getBoundingClientRect();
-    return rect.height<=roomH+.25&&word.scrollWidth<=roomW+1;
-  });
-  word.style.fontSize=chosen+'px';
-}
-function scheduleWordFit(){
-  if(typeof window.requestAnimationFrame!=='function')return;
-  if(fitFrame)window.cancelAnimationFrame(fitFrame);
-  fitFrame=window.requestAnimationFrame(()=>{fitFrame=0;fitWord()});
-}
-window.addEventListener('resize',scheduleWordFit);
-window.addEventListener('orientationchange',scheduleWordFit);
-if(window.visualViewport)window.visualViewport.addEventListener('resize',scheduleWordFit);
-if(typeof ResizeObserver==='function'){const resizeObserver=new ResizeObserver(scheduleWordFit);resizeObserver.observe($('word').parentElement)}
-
-function setControls(active){$('skip').disabled=!active;$('correct').disabled=!active}
-function formatTime(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
-function displayClock(){const remaining=Math.max(0,deadline-performance.now());const seconds=Math.ceil(remaining/1000);if(seconds<=3&&seconds>0&&seconds!==lastTick){lastTick=seconds;playSfx('tick')}$('timer').textContent=formatTime(seconds);$('progressFill').style.width=(remaining/(duration*1000)*100)+'%';$('progress').classList.toggle('progress-urgent',remaining<10000);if(remaining<=0)finish()}
-function refreshScore(){$('liveScore').textContent='✓ '+records.filter(r=>r.result==='correct').length}
-function orientationHint(){
-  if(phase!=='playing'&&phase!=='countdown')return;
-  const portrait=matchMedia('(orientation: portrait)').matches;
-  const text=(portrait?'Girá el teléfono en horizontal · ':'')+
-    (mode==='buttons'?'Usá los botones para pasar o acertar':
-     !motionEnabled?'Sin acceso al sensor. Usá los botones o abrí en Safari.':
-     motionObserved?(baseline===null?'Mantené la pantalla vertical para calibrar':'↓ Acerté · ↑ Pasar · Volvé al centro'):
-      'Esperando señal del sensor. También podés usar los botones.');
-  $('orient').textContent=text;
-}
-window.addEventListener('resize',orientationHint);
-function resetSensor(){baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;lastAction=0;sensorSource='';lastSensorAt=-Infinity;lastOrientationAt=-Infinity;lastMotionAt=-Infinity;posture='unknown'}
-function sensorStatus(text,kind=''){const e=$('sensorStatus');e.textContent=text;e.className='sensor-status'+(kind?' '+kind:'')}
-async function requestMotion(){
-  if(mode==='buttons')return false;
-  const available=[window.DeviceOrientationEvent,window.DeviceMotionEvent].filter(Boolean);
-  if(!available.length){permissionState='unsupported';return false}
-  // Invoke both permission APIs synchronously within the user's tap before awaiting either.
-  const requests=available.map(api=>{try{return typeof api.requestPermission==='function'?Promise.resolve(api.requestPermission()):Promise.resolve('granted')}catch{return Promise.resolve('denied')}});
-  const results=await Promise.allSettled(requests);
-  const granted=results.some(r=>r.status==='fulfilled'&&r.value==='granted');
-  permissionState=granted?'granted':'denied';return granted;
-}
-function degreesFromZ(z,norm=9.81){return Math.asin(Math.max(-1,Math.min(1,z/norm)))*180/Math.PI}
-// The normal of the screen is its Z axis, whether the phone is in portrait,
-// landscape-left or landscape-right. X/Y distinguish the physical posture.
-function postureFromXY(x,y){
-  if(!Number.isFinite(x)||!Number.isFinite(y))return'unknown';
-  if(Math.max(Math.abs(x),Math.abs(y))<.4)return'unknown';
-  if(Math.abs(x)>Math.abs(y)*1.18)return'landscape';
-  if(Math.abs(y)>Math.abs(x)*1.18)return'portrait';
-  return'unknown';
-}
-function orientationHandler(e){
-  if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
-  if(performance.now()-lastMotionAt<450)return;
-  const rad=Math.PI/180,b=e.beta*rad,g=e.gamma*rad;
-  const x=-Math.cos(b)*Math.sin(g),y=Math.sin(b),z=Math.cos(b)*Math.cos(g);
-  lastOrientationAt=performance.now();handleTilt(degreesFromZ(z,1),'orientation',postureFromXY(x,y));
-}
-function motionHandler(e){
-  const g=e.accelerationIncludingGravity;if(!g||!Number.isFinite(g.z))return;
-  const complete=Number.isFinite(g.x)&&Number.isFinite(g.y);
-  const norm=complete?Math.hypot(g.x,g.y,g.z):9.81;
-  if(norm<4||norm>18)return;
-  lastMotionAt=performance.now();
-  // Prefer the measured gravity vector over Euler angles when both are available.
-  handleTilt(degreesFromZ(g.z,norm),'motion',postureFromXY(complete?g.x/norm:NaN,complete?g.y/norm:NaN));
-}
-function currentCalibrationKey(){return sensorSource+':'+posture}
-function downDirection(){return calibrations[currentCalibrationKey()]??-1}
-function clearTestProgress(){testResults={center:false,down:false,up:false};testCalibrationDir=0;calibrationKey='';lastTestMessage='';showTestResult()}
-function updateTestCheck(id,done,label){const e=$(id);e.className=done?'ok':'';e.textContent=(done?'✓ ':'○ ')+label}
-function showTestResult(){
-  updateTestCheck('checkCenter',testResults.center,'Centro');updateTestCheck('checkDown',testResults.down,'Abajo / acierto');updateTestCheck('checkUp',testResults.up,'Arriba / pasar');
-  if(testResults.center&&testResults.down&&testResults.up){if(lastTestMessage!=='done'){lastTestMessage='done';sensorStatus('✓ ¡Prueba completa! Calibración guardada para esta posición. Ya podés jugar.','ready');playSfx('correct')}return}
-  const pose=posture==='landscape'?'horizontal':posture==='portrait'?'vertical':'en la posición de juego';const msg=!testResults.center?'Sostené el teléfono '+pose+' con la pantalla hacia afuera, perpendicular al suelo.':!testResults.down?'Centro calibrado ('+pose+'). Incliná la pantalla hacia el suelo y volvé al centro.':'¡Abajo detectado! Volvé al centro y luego incliná la pantalla hacia el cielo.';
-  if(lastTestMessage!==msg){lastTestMessage=msg;sensorStatus(msg,'ready')}
-}
-function handleTilt(angle,source,detectedPosture='unknown'){
-  const testing=testingMotion&&phase==='home';
-  if((!testing&&!['countdown','playing'].includes(phase))||!motionEnabled||!Number.isFinite(angle))return;
-  const now=performance.now();
-  if(sensorSource!==source){const hadSource=!!sensorSource;sensorSource=source;baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;posture='unknown';if(hadSource&&testing)clearTestProgress()}
-  // A change of screen posture at the neutral, upright position is not a guess.
-  // Re-arm at the new center before accepting a gesture.
-  if(Math.abs(angle)<20&&detectedPosture!=='unknown'&&posture!==detectedPosture){
-    const hadPosture=posture!=='unknown';posture=detectedPosture;baseline=null;neutralSince=0;armed=false;gestureStart=0;gestureDir=0;
-    if(hadPosture&&testing)clearTestProgress();
-  }
-  lastSensorAt=now;
-  if(!motionObserved){motionObserved=true;orientationHint()}
-  if(testing){$('tiltMeter').hidden=false;$('tiltDot').style.left=(50+Math.max(-43,Math.min(43,angle/2)))+'%'}
-  if(baseline===null){
-    if(Math.abs(angle)<=26){baseline=angle;neutralSince=now;armed=false;orientationHint()}
-    if(testing)showTestResult();return;
-  }
-  const delta=angle-baseline;
-  if(Math.abs(delta)<=12){
-    if(!neutralSince)neutralSince=now;
-    if(now-neutralSince>=130&&now-lastAction>=360){armed=true;baseline=baseline*.98+angle*.02;if(testing){testResults.center=true;showTestResult()}}
-    gestureStart=0;gestureDir=0;return;
-  }
-  neutralSince=0;
-  if((phase!=='playing'&&!testing)||!armed||now-lastAction<360)return;
-  const dir=delta>=25?1:delta<=-25?-1:0;
-  if(!dir){gestureStart=0;gestureDir=0;return}
-  if(dir!==gestureDir){gestureDir=dir;gestureStart=now;return}
-  if(now-gestureStart>=100){
-    armed=false;lastAction=now;
-    if(testing){
-      // First directed gesture is explicitly downward. Learn its sensor sign;
-      // do not assume that the browser reports the same sign on every device.
-      if(!testResults.down){testCalibrationDir=dir;calibrationKey=currentCalibrationKey();testResults.down=true;playSfx('correct');showTestResult()}
-      else if(!testResults.up&&dir===-testCalibrationDir&&currentCalibrationKey()===calibrationKey){testResults.up=true;calibrations[calibrationKey]=testCalibrationDir;try{localStorage.setItem('charadas-calibration-v1',JSON.stringify(calibrations))}catch{}playSfx('passed');showTestResult()}
-      else if(dir===testCalibrationDir&&!testResults.up){sensorStatus('Ese fue el mismo movimiento. Volvé al centro e incliná hacia el lado contrario (pantalla hacia el cielo).','warn')}
-    }else{
-      const expected=mode==='inverse'?-downDirection():downDirection();
-      mark(dir===expected?'correct':'passed')
-    }
-  }
-}
-window.addEventListener('deviceorientation',orientationHandler,{passive:true});
-window.addEventListener('devicemotion',motionHandler,{passive:true});
-async function testMotion(){
-  mode='motion';$('motionMode').value='motion';
-  const token=++sensorCheckToken;unlockAudio();
-  testingMotion=true;motionObserved=false;resetSensor();$('tiltMeter').hidden=true;$('sensorChecks').hidden=false;
-  testResults={center:false,down:false,up:false};testCalibrationDir=0;calibrationKey='';lastTestMessage='';updateTestCheck('checkCenter',false,'Centro');updateTestCheck('checkDown',false,'Abajo / acierto');updateTestCheck('checkUp',false,'Arriba / pasar');
-  sensorStatus('Solicitando permiso para usar los sensores…');
-  const granted=await requestMotion();if(token!==sensorCheckToken)return;
-  motionEnabled=granted;
-  if(!granted){sensorStatus('No se pudo acceder al movimiento. Abrí este enlace directamente en Safari y aceptá el permiso. Podés jugar con los botones.','warn');return}
-  sensorStatus('Mové el teléfono lentamente. Esperando señal del sensor…');
-  setTimeout(()=>{if(token===sensorCheckToken&&!motionObserved&&phase==='home')sensorStatus('No recibo señal de inclinación. En iPhone, abrí el juego en Safari, no en el navegador interno de un chat. Usá los botones si no está disponible.','warn')},2200);
-}
-async function keepAwake(){if(!navigator.wakeLock||!['countdown','playing'].includes(phase))return;try{const token=roundToken;const lock=await navigator.wakeLock.request('screen');if(token!==roundToken||!['countdown','playing'].includes(phase)){await lock.release();return}wakeLock=lock}catch{}}
-function releaseAwake(){if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&phase==='playing'){displayClock();if(phase==='playing')keepAwake()}});
-function clearTimers(){clearInterval(clockId);clearInterval(countdownId);clearTimeout(transitionId)}
-function nextCard(){if(!queue.length){finish();return}current=queue.pop();$('word').textContent=current;$('roundLabel').textContent='Adiviná la tarjeta';$('gameHint').textContent='';scheduleWordFit();$('play').classList.remove('feedback-good','feedback-pass');setControls(true)}
-function mark(result){if(phase!=='playing'||!current||performance.now()>=deadline){if(phase==='playing'&&performance.now()>=deadline)finish();return}records.push({word:current,result});playSfx(result==='correct'?'correct':'passed');current='';armed=false;lastAction=performance.now();neutralSince=0;gestureStart=0;gestureDir=0;refreshScore();setControls(false);$('word').textContent=result==='correct'?'¡Correcto!':'Pasada';$('roundLabel').textContent=result==='correct'?'✓ +1 punto':'↷ Siguiente';scheduleWordFit();$('play').classList.add(result==='correct'?'feedback-good':'feedback-pass');if(navigator.vibrate&&!prefersReduced)try{navigator.vibrate(result==='correct'?55:25)}catch{}transitionId=setTimeout(()=>{if(phase==='playing')nextCard()},480)}
-async function start(){if(phase==='countdown'||phase==='playing')return;unlockAudio();const p=packs.find(p=>p.id===selected);let words=selected==='mix'?allWords:selected==='custom'?[...new Set($('customWords').value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean))]:p.words;if(words.length<2){$('notice').textContent='Agregá al menos dos palabras distintas.';return}if(selected==='custom'&&words.some(word=>word.length>100)){$('notice').textContent='Cada tarjeta personalizada debe tener como máximo 100 caracteres.';return}duration=Number($('duration').value);mode=$('motionMode').value;testingMotion=false;sensorCheckToken++;$('start').disabled=true;$('again').disabled=true;const token=++roundToken;const allowed=await requestMotion();if(token!==roundToken)return;motionEnabled=allowed;motionObserved=false;clearTimers();resetSensor();records=[];current='';queue=shuffle(words);deckName=p.name;$('categoryName').textContent=p.emoji+' '+deckName;$('timer').textContent=formatTime(duration);$('progressFill').style.width='100%';$('progress').classList.remove('progress-urgent');$('play').classList.remove('feedback-good','feedback-pass');refreshScore();setControls(false);lastTick=-1;phase='countdown';show('play');orientationHint();keepAwake();$('roundLabel').textContent='Preparados…';$('gameHint').textContent='Poné el celular en la frente';let count=3;$('word').textContent=count;scheduleWordFit();playSfx('count');countdownId=setInterval(()=>{count--;if(count>0){$('word').textContent=count;scheduleWordFit();playSfx('count');return}clearInterval(countdownId);phase='playing';playSfx('start');deadline=performance.now()+duration*1000;nextCard();clockId=setInterval(displayClock,100);displayClock();if(motionEnabled&&!motionObserved)setTimeout(()=>{if(phase==='playing'&&!motionObserved){$('orient').textContent='Sin señal del sensor. Abrilo en Safari o usá los botones.'}},2000);},1000)}
-function finish(){if(phase!=='playing'&&phase!=='countdown')return;phase='results';playSfx('time');roundToken++;clearTimers();releaseAwake();current='';setControls(false);$('start').disabled=false;$('again').disabled=false;const correct=records.filter(r=>r.result==='correct').length;const passed=records.length-correct;$('score').textContent=correct;$('resultTitle').textContent=correct===0?'¡Vamos por otra!':correct===1?'¡Buen comienzo!':'¡Bien jugado!';$('countCorrect').textContent='✓ '+correct+' acierto'+(correct===1?'':'s');$('countSkipped').textContent='↷ '+passed+' pasada'+(passed===1?'':'s');$('history').replaceChildren();for(const r of records){const li=document.createElement('li');const word=document.createElement('span');word.textContent=r.word;const label=document.createElement('strong');label.className=r.result==='correct'?'correct':'passed';label.textContent=r.result==='correct'?'✓ Acierto':'↷ Pasada';li.append(word,label);$('history').append(li)}$('history').hidden=records.length===0;$('noCards').hidden=records.length>0;show('results');$('again').focus({preventScroll:true})}
-$('start').addEventListener('click',start);$('again').addEventListener('click',start);$('skip').addEventListener('click',()=>mark('passed'));$('correct').addEventListener('click',()=>mark('correct'));$('end').addEventListener('click',finish);$('homeBtn').addEventListener('click',()=>{phase='home';testingMotion=false;show('home');$('start').focus({preventScroll:true})});window.addEventListener('keydown',e=>{if(phase!=='playing'||e.repeat)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();mark(['ArrowUp','ArrowLeft'].includes(e.key)?'passed':'correct')}});
-renderDecks();updateSoundButtons();$('soundToggle').addEventListener('click',toggleSound);$('mutePlay').addEventListener('click',toggleSound);
-$('checkMotion').addEventListener('click',testMotion);
-$('motionMode').addEventListener('change',()=>{$('motionSetup').hidden=$('motionMode').value==='buttons'});
-function isStandalone(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
-function isIOS(){return /iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(/Mac/i.test(navigator.platform||'')&&(navigator.maxTouchPoints||0)>1)}
-function showInstallGuide(){
-  $('installGuide').hidden=false;const list=$('installSteps');list.replaceChildren();
-  const steps=isIOS()?['Abrí Charadas Express directamente en Safari.','Tocá Compartir (cuadro con flecha hacia arriba).','Elegí Agregar a pantalla de inicio y, si aparece, activá Abrir como app web.','Tocá Agregar. El icono estará en tu pantalla de inicio.']:['Abrí Charadas Express en Chrome o tu navegador habitual.','En el menú del navegador, elegí Instalar app o Agregar a pantalla de inicio.','Confirmá la instalación.'];
-  $('installHeading').textContent=isIOS()?'Instalar en iPhone o iPad':'Instalar en Android o computadora';
-  for(const step of steps){const li=document.createElement('li');li.textContent=step;list.append(li)}
-}
-$('installPanel').hidden=isStandalone();
-$('installBtn').addEventListener('click',async()=>{if(installPrompt){const prompt=installPrompt;installPrompt=null;try{await prompt.prompt();const outcome=await prompt.userChoice;if(outcome.outcome==='accepted')$('installPanel').hidden=true;else showInstallGuide()}catch{showInstallGuide()}}else showInstallGuide()});
-$('closeInstall').addEventListener('click',()=>{$('installGuide').hidden=true});
-window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;if(!isStandalone())$('installPanel').hidden=false});
-window.addEventListener('appinstalled',()=>{$('installPanel').hidden=true;$('installGuide').hidden=true;installPrompt=null});
-if('serviceWorker'in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{})}
-</script>
-</body>
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  <script src="/charadas-express/_expo/static/js/web/index-140c356e09d8c944623e35ab38f00854.js" defer></script>
+<script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));</script></body>
 </html>
