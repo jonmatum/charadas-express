@@ -1,0 +1,69 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Charadas · pruebas responsive</title>
+<style>body{font:16px system-ui;margin:20px;background:#15152b;color:#fff}h1{font-size:1.6rem}button{font:inherit;background:#ffcf71;color:#17152f;border:0;border-radius:10px;padding:10px 16px;font-weight:bold}#results{display:grid;gap:8px}article{border:1px solid #484971;border-radius:10px;padding:12px;background:#222344}article.pass{border-color:#53c794}article.fail{border-color:#f48393}pre{white-space:pre-wrap;font-size:13px}iframe{border:0;display:block;position:absolute;left:-3000px;top:0;visibility:visible}#summary{font-weight:bold;color:#ffcf71}</style>
+<h1>Pruebas de layout responsive</h1><p>Verifica la app real en marcos del navegador con distintos tamaños y áreas seguras simuladas. Los movimientos físicos y el sonido audible necesitan un teléfono.</p><button id="run">Ejecutar pruebas</button><p id="summary" role="status">Listo</p><div id="results"></div>
+<script>
+'use strict';
+const scenarios=[
+ ['iPhone pequeño vertical',320,568,[0,0,0,0]],
+ ['iPhone SE horizontal',568,320,[0,0,0,0]],
+ ['Safari horizontal, espacio reducido',667,250,[0,0,0,0]],
+ ['iPhone vertical con isla',390,844,[47,0,34,0]],
+ ['iPhone horizontal con isla',844,390,[0,47,21,47]],
+ ['iPhone grande horizontal',932,430,[0,59,21,59]],
+ ['Android vertical compacto',360,640,[24,0,24,0]],
+ ['iPad vertical',768,1024,[24,0,20,0]],
+ ['iPad horizontal',1024,768,[20,0,20,0]],
+ ['Desktop',1440,900,[0,0,0,0]]
+];
+const $=id=>document.getElementById(id);
+const cards=['Construir un castillo de arena en la playa con una pala y un balde','W'.repeat(100)];
+function wait(ms){return new Promise(r=>setTimeout(r,ms))}
+async function until(fn,ms=10000){const t=Date.now();while(Date.now()-t<ms){if(fn())return;await wait(40)}throw new Error('Tiempo de espera agotado')}
+function assert(condition,msg){if(!condition)throw new Error(msg)}
+function checkLayout(frame,doc,label){
+ const w=frame.contentWindow, vw=w.innerWidth,vh=w.innerHeight;
+ const root=doc.documentElement, play=doc.getElementById('play'),center=doc.querySelector('.center'),word=doc.getElementById('word');
+ const r=e=>e.getBoundingClientRect();
+ const inViewport=(e,name)=>{let x=r(e);assert(x.left>=-1&&x.right<=vw+1&&x.top>=-1&&x.bottom<=vh+1,label+': '+name+' fuera del viewport '+JSON.stringify({x:x.x,y:x.y,w:x.width,h:x.height,vw,vh}))};
+ for(const id of ['timer','liveScore','mutePlay','end','correct','skip','word'])inViewport(doc.getElementById(id),id);
+ for(const id of ['mutePlay','end','correct','skip']){let x=r(doc.getElementById(id));assert(x.width>=43&&x.height>=43,label+': área táctil insuficiente '+id)}
+ assert(root.scrollWidth<=vw+1,label+': desplazamiento horizontal');
+ assert(doc.body.scrollHeight<=vh+1,label+': desplazamiento vertical durante partida');
+ assert(r(play).height<=vh+1,label+': la partida excede la altura');
+ const wr=r(word),cr=r(center);
+ assert(wr.top>=cr.top-1&&wr.bottom<=cr.bottom+1,label+': tarjeta fuera del área central');
+ assert(word.scrollWidth<=word.clientWidth+1,label+': contenido horizontal de palabra recortado');
+ const font=parseFloat(w.getComputedStyle(word).fontSize);assert(font>=14,label+': fuente ilegible');
+ return font;
+}
+async function test(scenario,index){
+ const [name,width,height,safe]=scenario;
+ const article=document.createElement('article');article.textContent=name+' · '+width+'×'+height+' · comprobando…';$('results').append(article);
+ const frame=document.createElement('iframe');frame.title=name;frame.style.width=width+'px';frame.style.height=height+'px';
+ const ready=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;setTimeout(()=>reject(new Error('No carga el juego')),15000)});
+ frame.src='../index.html?layout-case='+index;document.body.append(frame);
+ try{
+  await ready;const doc=frame.contentDocument,w=frame.contentWindow;
+  const q=id=>doc.getElementById(id);
+  assert(q('home')&&q('play'),'No apareció la app');
+  for(let i=0;i<4;i++)doc.documentElement.style.setProperty('--safe-'+['top','right','bottom','left'][i],safe[i]+'px');
+  await wait(100);
+  assert(doc.documentElement.scrollWidth<=width+1,'Inicio produce scroll horizontal');
+  assert(q('start').getBoundingClientRect().width>0,'Comenzar no visible');
+  doc.querySelector('[data-deck="custom"]').click();q('customWords').value=cards.join('\n');
+  q('motionMode').value='buttons';q('motionMode').dispatchEvent(new w.Event('change'));q('duration').value='120';
+  if(q('soundToggle').getAttribute('aria-pressed')==='true')q('soundToggle').click();
+  q('start').click();await until(()=>!q('correct').disabled&&!q('play').hidden);
+  await wait(160);const a=checkLayout(frame,doc,'Tarjeta 1');
+  q('correct').click();await until(()=>!q('correct').disabled&&!q('play').hidden);
+  await wait(160);const b=checkLayout(frame,doc,'Tarjeta 2');
+  if(index===4){frame.style.width='390px';frame.style.height='844px';for(let i=0;i<4;i++)doc.documentElement.style.setProperty('--safe-'+['top','right','bottom','left'][i],[47,0,34,0][i]+'px');await wait(250);checkLayout(frame,doc,'Rotación durante partida')}
+  q('correct').click();await until(()=>!q('results').hidden);assert(q('score').textContent==='2','Puntaje incorrecto');
+  assert(doc.documentElement.scrollWidth<=frame.contentWindow.innerWidth+1,'Resultados con scroll horizontal');
+  article.className='pass';article.textContent='✓ '+name+' · '+width+'×'+height+' · tarjetas '+Math.round(a)+' / '+Math.round(b)+' px · sin recortes';return true;
+ }catch(e){article.className='fail';article.textContent='✗ '+name+' · '+e.message;return false}
+ finally{frame.remove()}
+}
+async function run(){$('run').disabled=true;$('results').replaceChildren();$('summary').textContent='Ejecutando '+scenarios.length+' escenarios…';const results=await Promise.all(scenarios.map(test));const pass=results.filter(Boolean).length;$('summary').textContent=pass+' de '+scenarios.length+' escenarios aprobados';$('run').disabled=false;document.body.dataset.result=pass===scenarios.length?'pass':'fail'}
+$('run').onclick=run;
+</script></html>

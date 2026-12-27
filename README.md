@@ -27,6 +27,10 @@ python3 -m http.server 8000
 
 Abre `http://localhost:8000`. Para permisos del sensor en un teléfono, usa publicación HTTPS. No se requieren dependencias ni compilación.
 
+## Diseño adaptable
+
+La pantalla de juego usa la altura visible, respeta las áreas de seguridad y ajusta el tamaño real de cada tarjeta para evitar cortes al girar el teléfono. La página de regresión [tests/responsive.html](tests/responsive.html) comprueba tamaños de iPhone, Android, iPad y escritorio con áreas seguras simuladas, textos largos, rotación de la interfaz durante una partida y áreas táctiles.
+
 ## GitHub Pages
 
 Publica la rama `main`, carpeta `/ (root)` en **Settings → Pages → Build and deployment → Deploy from a branch**. El archivo `.nojekyll` evita procesamiento innecesario.

@@ -127,3 +127,7 @@ test('motion gravity takes precedence when orientation and motion are both deliv
   for(let i=0;i<7;i++){h.run("motionHandler({accelerationIncludingGravity:{x:7,y:0,z:-7}});orientationHandler({beta:0,gamma:35})");h.advance(70)}
   assert.equal(h.run('records.length'),1);assert.equal(h.run('records[0].result'),'correct');
 });
+test('font fitter chooses largest size that fits, and custom deck rejects oversized cards',async()=>{
+ const h=harness();assert.equal(h.run('bestFontSize(14,144,x=>x<=67)'),67);assert.equal(h.run('bestFontSize(14,48,x=>x<=48)'),48);
+ h.run("selected='custom'");h.element('customWords').value='W'.repeat(101)+'\nGato';await h.run('start()');assert.match(h.element('notice').textContent,/100 caracteres/);
+});
