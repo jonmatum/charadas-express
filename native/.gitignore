@@ -44,3 +44,6 @@ yarn-error.*
 /dist-android
 /dist-web
 /qa-output
+
+# local signing configuration
+credentials.json
