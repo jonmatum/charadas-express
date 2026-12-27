@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Charadas Express",
+  "short_name": "Charadas",
+  "lang": "es",
+  "description": "Charadas familiares, sin cuentas ni anuncios.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#14152b",
+  "theme_color": "#14152b",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ]
+}
