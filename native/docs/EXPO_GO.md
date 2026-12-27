@@ -28,3 +28,12 @@ npx eas-cli@28.5.0 update --branch expo-go-preview --platform ios --environment 
 La CLI configuró automáticamente `expo-updates`, la URL de updates y runtime con política `appVersion` en el checkout usado para publicar. Estos cambios temporales no se incorporaron a la rama de firma del build independiente; mantenerlo así hasta revisar explícitamente una estrategia de actualizaciones OTA. Comprueba compatibilidad de SDK y cuota de Expo antes de publicar otra vista previa; no se debe almacenar secretos en Git.
 
 Usar el enlace del grupo de actualización o el [generador oficial de URL de Expo](https://docs.expo.dev/more/qr-codes/#update-by-id) para abrirlo con Expo Go. Si se necesita instalación independiente, seguir el proceso TestFlight descrito en [README](../README.md) con una membresía activa y material de firma.
+
+## Vista previa actualizada: gestos horizontales
+
+- Fuente probada: `0e58fc54f79c1c4e2ad82f7964ce3ae5d938e467`.
+- [Abrir versión mejorada en Expo Go](https://expo.dev/accounts/jonmatum/projects/charadas-express-native/updates/3b74fb67-a13f-47af-a137-75eae0e4bc72).
+- Update iOS `01a2b98a-0cf6-7942-823f-b98cf45b5022`; enlace directo `exp://u.expo.dev/update/01a2b98a-0cf6-7942-823f-b98cf45b5022`; manifest HTTP 200. Rama `expo-go-preview`, runtime `1.0.0`.
+- 16 tests unitarios y QA web final aprobados. Validar en iPhone horizontal, pantalla al suelo = acierto, al cielo = pasar, volver al centro. Todavía no hay aceptación física de esta revisión.
+
+La subida no requiere servidor Metro, no consume un build firmado ni publica en App Store. Se mantienen separados los recursos de firma y las dependencias OTA temporales.
