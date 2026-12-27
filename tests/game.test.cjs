@@ -43,3 +43,37 @@ test('synthetic motion counts once and rearms after neutral, supports pass',asyn
   for(let i=0;i<8;i++){sample(0);h.advance(70)}for(let i=0;i<5;i++){sample(7);h.advance(70)}
   assert.equal(h.run('records.length'),2);assert.equal(h.run('records[1].result'),'passed');
 });
+test('orientation fallback supports iPhone-style landscape tilt and single-score lock',async()=>{
+  const h=harness();
+  h.run('window.DeviceOrientationEvent=function(){}; window.DeviceMotionEvent=null');
+  h.element('motionMode').value='motion';h.element('duration').value='60';await h.run('start()');
+  const sample=(beta,gamma)=>h.run('orientationHandler({beta:'+beta+',gamma:'+gamma+'})');
+  for(let i=0;i<12;i++){sample(0,90);h.advance(300)}
+  assert.equal(h.run('phase'),'playing');
+  for(let i=0;i<10;i++){sample(180,35);h.advance(75)}
+  assert.equal(h.run('records.length'),1);assert.equal(h.run('records[0].result'),'correct');
+  for(let i=0;i<10;i++){sample(0,90);h.advance(75)}
+  for(let i=0;i<7;i++){sample(0,35);h.advance(75)}
+  assert.equal(h.run('records.length'),2);assert.equal(h.run('records[1].result'),'passed');
+});
+test('requests both iOS permissions on the same tap and tolerates denial from one',async()=>{
+  const h=harness();
+  h.run("var calls=[]; var grant; window.DeviceOrientationEvent={requestPermission(){calls.push('orientation');return new Promise(r=>grant=r)}};window.DeviceMotionEvent={requestPermission(){calls.push('motion');return Promise.resolve('denied')}};mode='motion'");
+  const pending=h.run('requestMotion()');
+  assert.equal(h.run("calls.join(',')"),'orientation,motion');
+  h.run("grant('granted')");assert.equal(await pending,true);
+  h.run("window.DeviceOrientationEvent={requestPermission:()=>Promise.resolve('denied')}");
+  assert.equal(await h.run('requestMotion()'),false);
+  assert.equal(h.run('permissionState'),'denied');
+});
+test('install manifest has correct native icon sizes and offline assets',()=>{
+  const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));
+  assert.equal(manifest.display,'standalone');assert.equal(manifest.scope,'./');
+  assert.match(html,/rel="apple-touch-icon"/);
+  for(const icon of [...manifest.icons,{src:'apple-touch-icon.png',sizes:'180x180'}]){
+    const data=fs.readFileSync(path.join(__dirname,'..',icon.src));
+    const [width,height]=icon.sizes.split('x').map(Number);
+    assert.equal(data.readUInt32BE(16),width);assert.equal(data.readUInt32BE(20),height);
+    assert.ok(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8').includes(icon.src));
+  }
+});
