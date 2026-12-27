@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {browserMotionVector,browserOrientationVector,requestBrowserMotion,subscribeBrowserMotion} from '../src/browser-motion.mjs';
+import {browserMotionVector,browserOrientationVector,requestBrowserMotion,subscribeBrowserMotion,browserCalibrationStep,browserGestureResult,readBrowserProfile,saveBrowserDirection} from '../src/browser-motion.mjs';
 import {gravitySample,newTiltState,processTilt,classify} from '../src/tilt.mjs';
 const approx=(a,b)=>assert.ok(Math.abs(a-b)<.01,`${a} != ${b}`);
 test('W3C face-up gravity is positive Z; adapter maps screen-down correctly',()=>{
@@ -49,4 +49,21 @@ test('browser sensor normalization scores screen-down and up only after stable h
    }
  }
  assert.deepEqual(results,['correct','passed']);}
+});
+
+test('browser calibration learns either physical sign and isolates sensor sources',()=>{
+ const memory=new Map(),win={localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)}};
+ for(const sign of [1,-1]){
+   let c={posture:'unknown',center:false,down:0,up:false};
+   const event=(gesture,neutral=false)=>({state:{posture:'landscape'},sample:{posture:'landscape'},gesture,neutral});
+   assert.equal(browserGestureResult(sign,'landscape','motion',{}),null);
+   c=browserCalibrationStep(c,event(0,true));c=browserCalibrationStep(c,event(sign));assert.equal(c.down,sign);
+   c=browserCalibrationStep(c,event(sign));assert.equal(c.up,false);
+   c=browserCalibrationStep(c,event(-sign));assert.equal(c.up,true);
+   const profile=saveBrowserDirection({},'motion',c.down,win);assert.deepEqual(readBrowserProfile(win),profile);
+   assert.equal(browserGestureResult(sign,'landscape','motion',profile),'correct');
+   assert.equal(browserGestureResult(-sign,'landscape','motion',profile),'passed');
+   assert.equal(browserGestureResult(sign,'landscape','orientation',profile),null);
+   assert.equal(browserGestureResult(sign,'portrait','motion',profile),null);
+ }
 });

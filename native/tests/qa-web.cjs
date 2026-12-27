@@ -135,27 +135,38 @@ const types={'.html':'text/html','.js':'application/javascript','.png':'image/pn
  await page.context().setOffline(false);
  assert.deepEqual(errors,[]);
  await page.close();
- const sensorPage=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
- await sensorPage.addInitScript(()=>{
-   window.requestedSensors=[];Object.defineProperty(DeviceMotionEvent,'requestPermission',{value:()=>{window.requestedSensors.push('motion');return Promise.resolve('granted')}});
-   Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:()=>{window.requestedSensors.push('orientation');return Promise.resolve('granted')}});
- });
- await sensorPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
- await sensorPage.getByText('Rápida',{exact:true}).click();
- await sensorPage.getByRole('button',{name:'Preparar partida'}).click();
- await sensorPage.getByRole('button',{name:'Empezar turno'}).click();
- const samples=async(angle,count=5,side=1)=>{for(let i=0;i<count;i++){await sensorPage.evaluate(({angle,side})=>{const r=angle*Math.PI/180;const e=new Event('devicemotion');Object.defineProperties(e,{accelerationIncludingGravity:{value:{x:-side*9.81*Math.cos(r),y:0,z:-9.81*Math.sin(r)}},acceleration:{value:{x:0,y:0,z:0}}});window.dispatchEvent(e)},{angle,side});await sensorPage.waitForTimeout(65)}};
- await sensorPage.getByText('Listos…',{exact:true}).waitFor();
- await samples(0,8);
- await sensorPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
- assert.deepEqual(await sensorPage.evaluate(()=>window.requestedSensors),['motion','orientation']);
- await samples(0,8);await samples(35,5);await sensorPage.getByText('Correcto',{exact:true}).waitFor();
- await sensorPage.waitForTimeout(400);await samples(0,8);await samples(-35,5);await sensorPage.getByText('Siguiente',{exact:true}).waitFor();
- await sensorPage.waitForTimeout(400);await sensorPage.getByRole('button',{name:'Terminar turno'}).click();
- await sensorPage.getByText('Resultado del turno',{exact:true}).waitFor();
- assert.match(await sensorPage.locator('body').innerText(),/1 tarjeta pasada/);
- console.log('Browser permission and actual dispatched DeviceMotion events registered down correct and up pass');
- await sensorPage.close();
+ // Two browser implementations can report opposite raw Z signs. Calibrate and
+ // exercise both, then reload to verify that the learned mapping is retained.
+ for(const rawSign of [1,-1]){
+   const sensorPage=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+   await sensorPage.addInitScript(()=>{
+     window.requestedSensors=[];Object.defineProperty(DeviceMotionEvent,'requestPermission',{value:()=>{window.requestedSensors.push('motion');return Promise.resolve('granted')}});
+     Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:()=>{window.requestedSensors.push('orientation');return Promise.resolve('granted')}});
+   });
+   const samples=async(angle,count=5,side=1)=>{for(let i=0;i<count;i++){await sensorPage.evaluate(({angle,side,rawSign})=>{const r=angle*Math.PI/180;const e=new Event('devicemotion');Object.defineProperties(e,{accelerationIncludingGravity:{value:{x:-side*9.81*Math.cos(r),y:0,z:-rawSign*9.81*Math.sin(r)}},acceleration:{value:{x:0,y:0,z:0}}});window.dispatchEvent(e)},{angle,side,rawSign});await sensorPage.waitForTimeout(65)}};
+   async function setup(){await sensorPage.getByText('Rápida',{exact:true}).click();await sensorPage.getByRole('button',{name:'Preparar partida'}).click();await sensorPage.getByRole('button',{name:'Empezar turno'}).click();}
+   async function verifyGestures(){
+     await samples(0,8);await samples(35,5);await sensorPage.getByText('Correcto',{exact:true}).waitFor();
+     await sensorPage.waitForTimeout(400);await samples(0,8);await samples(-35,5);await sensorPage.getByText('Siguiente',{exact:true}).waitFor();
+     await sensorPage.waitForTimeout(400);await sensorPage.getByRole('button',{name:'Terminar turno'}).click();
+     await sensorPage.getByText('Resultado del turno',{exact:true}).waitFor();assert.match(await sensorPage.locator('body').innerText(),/1 tarjeta pasada/);
+   }
+   await sensorPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});
+   await setup();await sensorPage.getByText('Listos…',{exact:true}).waitFor();
+   await samples(0,8);await sensorPage.getByText('Abajo',{exact:true}).waitFor();
+   await samples(35,5);await sensorPage.getByText('Arriba',{exact:true}).waitFor();
+   await samples(0,8);await samples(-35,5);await samples(0,8);
+   await sensorPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
+   assert.deepEqual(await sensorPage.evaluate(()=>window.requestedSensors),['motion','orientation']);
+   assert.equal(await sensorPage.evaluate(()=>JSON.parse(localStorage.getItem('charadas.web.gestures.v2')).motion),rawSign);
+   await verifyGestures();
+   await sensorPage.reload({waitUntil:'networkidle'});await setup();await sensorPage.getByText('Listos…',{exact:true}).waitFor();await samples(0,8);
+   await sensorPage.waitForFunction(()=>document.querySelector('[aria-label="Acerté"]')?.getAttribute('aria-disabled')!=='true');
+   assert.equal(await sensorPage.getByText('Calibración rápida (una vez)',{exact:true}).count(),0);
+   await verifyGestures();
+   console.log('Browser calibration, actual DeviceMotion events, both gesture signs and reload persisted:',rawSign);
+   await sensorPage.close();
+ }
  const deniedPage=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
  await deniedPage.addInitScript(()=>{Object.defineProperty(DeviceMotionEvent,'requestPermission',{value:()=>Promise.resolve('denied')});Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:()=>Promise.resolve('denied')})});
  await deniedPage.goto('http://127.0.0.1:'+server.address().port+base+'/',{waitUntil:'networkidle'});

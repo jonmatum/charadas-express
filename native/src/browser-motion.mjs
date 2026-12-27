@@ -29,11 +29,41 @@ export function subscribeBrowserMotion(onSample,win=globalThis.window,now=()=>Da
  function emit(vector,source){
    if(!vector)return;
    const t=now(),reset=lastSource!==source||t-lastSample>500;
-   lastSource=source;lastSample=t;onSample(vector,reset);
+   lastSource=source;lastSample=t;onSample(vector,reset,source);
  }
  function motion(e){const v=browserMotionVector(e);if(v){lastMotion=now();emit(v,'motion')}}
  function orientation(e){if(now()-lastMotion<450)return;emit(browserOrientationVector(e),'orientation')}
  win.addEventListener('devicemotion',motion,{passive:true});
  win.addEventListener('deviceorientation',orientation,{passive:true});
  return {remove(){win.removeEventListener('devicemotion',motion);win.removeEventListener('deviceorientation',orientation)}};
+}
+
+// Browsers may expose opposite physical gravity conventions (observed on
+// Safari). Never infer a score from an uncalibrated browser source.
+// A one-time center → screen-down → center → screen-up exercise learns the
+// source's physical convention, without changing the fixed native mapping.
+const PROFILE_KEY='charadas.web.gestures.v2';
+export function readBrowserProfile(win=globalThis.window){
+ try{const p=JSON.parse(win?.localStorage?.getItem(PROFILE_KEY)||'{}');
+ return Object.fromEntries(Object.entries(p||{}).filter(([k,v])=>['motion','orientation'].includes(k)&&[1,-1].includes(v)))}catch{return {}}
+}
+export function saveBrowserDirection(profile,source,direction,win=globalThis.window){
+ if(!['motion','orientation'].includes(source)||![1,-1].includes(direction))return profile;
+ const next={...profile,[source]:direction};
+ try{win?.localStorage?.setItem(PROFILE_KEY,JSON.stringify(next))}catch{}
+ return next;
+}
+export function browserCalibrationStep(previous,event){
+ if(event.sample?.posture==='portrait')return {posture:'portrait',center:false,down:0,up:false};
+ const state={...previous};
+ if(event.state.posture==='landscape')state.posture='landscape';
+ if(event.neutral)state.center=true;
+ if(!state.center||!event.gesture)return state;
+ if(!state.down){state.down=event.gesture;return state}
+ if(event.gesture===-state.down)state.up=true;
+ return state;
+}
+export function browserGestureResult(direction,posture,source,profile){
+ if(posture!=='landscape'||![1,-1].includes(direction)||![1,-1].includes(profile?.[source]))return null;
+ return direction===profile[source]?'correct':'passed';
 }

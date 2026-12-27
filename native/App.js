@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import decks from './src/decks.json';
-import { requestBrowserMotion, subscribeBrowserMotion } from './src/browser-motion.mjs';
+import { requestBrowserMotion, subscribeBrowserMotion, browserCalibrationStep, browserGestureResult, readBrowserProfile, saveBrowserDirection } from './src/browser-motion.mjs';
 import { createBrowserAudio } from './src/browser-audio.mjs';
 import { TEAM_COLORS, createMatch, startTurn, markCard, finishTurn, turnInfo, leaderboard, formatTime, wordFontSize, validateSavedMatch } from './src/game.mjs';
 import { newTiltState, processTilt, calibrationStep, classify, gravityVector, canStartLandscape, portraitHold } from './src/tilt.mjs';
@@ -76,6 +76,7 @@ function AppContent(){
  const [rounds,setRounds]=useState(3),[duration,setDuration]=useState(60),[category,setCategory]=useState('mix'),[custom,setCustom]=useState('');
  const [match,setMatch]=useState(null),matchRef=useRef(null),[turn,setTurn]=useState(null),turnRef=useRef(null);
  const [seconds,setSeconds]=useState(60),[countdown,setCountdown]=useState(3),[feedback,setFeedback]=useState(null),[notice,setNotice]=useState('');
+ const [webDirectionReady,setWebDirectionReady]=useState(platformNative),webSourceRef=useRef(''),webProfileRef=useRef(platformNative?{}:readBrowserProfile());
  const [sensorStatus,setSensorStatus]=useState('idle'),[sensorOn,setSensorOn]=useState(false),[positionReady,setPositionReady]=useState(false),[physicalPortrait,setPhysicalPortrait]=useState(false),[calibration,setCalibration]=useState(noCalibration());
  const portraitSinceRef=useRef(null),calibrationRef=useRef(noCalibration()),tiltRef=useRef(newTiltState()),prefsRef=useRef(storage.prefs);
  const [returnScreen,setReturnScreen]=useState('home');
@@ -100,23 +101,25 @@ function AppContent(){
  useEffect(()=>{
    if(!sensorOn||!['round','calibration'].includes(screen))return;
    let seen=false;let subscription;tiltRef.current=newTiltState();
-   function onVector(vector,reset=false){
-     if(reset){tiltRef.current=newTiltState();portraitSinceRef.current=null;setPositionReady(false);if(screen==='calibration'){calibrationRef.current=noCalibration();setCalibration(noCalibration())}}
+   function onVector(vector,reset=false,source='native'){
+     const firstWebCalibration=!platformNative&&screen==='round'&&phaseRef.current==='aligning'&&!webProfileRef.current[source];
+     if(!platformNative){webSourceRef.current=source;setWebDirectionReady([1,-1].includes(webProfileRef.current[source]));}
+     if(reset){tiltRef.current=newTiltState();portraitSinceRef.current=null;setPositionReady(false);if(screen==='calibration'||firstWebCalibration){calibrationRef.current=noCalibration();setCalibration(noCalibration())}}
      if(screen==='round'&&!['aligning','countdown','play','paused'].includes(phaseRef.current))return;
      const data=processTilt(tiltRef.current,vector,now());tiltRef.current=data.state;
      setPositionReady(data.neutral);
      const pose=portraitHold(portraitSinceRef.current,data.sample,now());portraitSinceRef.current=pose.since;setPhysicalPortrait(pose.blocked);
      if(data.sample&&!seen){seen=true;setSensorStatus('active');clearTimeout(sensorTimerRef.current)}
-     if(screen==='calibration'&&data.sample&&landscapeRef.current){
+     if((screen==='calibration'||firstWebCalibration)&&data.sample&&landscapeRef.current){
        const previous=calibrationRef.current;
-       const next=calibrationStep(previous,data);
+       const next=platformNative?calibrationStep(previous,data):browserCalibrationStep(previous,data);
        if(next.center!==previous.center||next.down!==previous.down||next.up!==previous.up||next.posture!==previous.posture){
          calibrationRef.current=next;setCalibration(next);
          if(next.down&&!previous.down)sound('correct');
-         if(next.up&&!previous.up)sound('start')
+         if(next.up&&!previous.up){if(!platformNative){webProfileRef.current=saveBrowserDirection(webProfileRef.current,source,next.down);setWebDirectionReady(true)}sound('start')}
        }
      }else if(screen==='round'&&phaseRef.current==='play'&&landscapeRef.current&&data.gesture){
-       const result=classify(data.gesture,data.state.posture);
+       const result=platformNative?classify(data.gesture,data.state.posture):browserGestureResult(data.gesture,data.state.posture,source,webProfileRef.current);
        if(result)markRef.current(result)
      }
    }
@@ -167,7 +170,7 @@ function AppContent(){
  async function beginRound(){
    if(busyRef.current||!matchRef.current||!turnInfo(matchRef.current))return;
    if(prefsRef.current.sound)browserAudio?.unlock();
-   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;
+   busyRef.current=true;finishedRef.current=false;clearClock();setFeedback(null);feedbackUntilRef.current=0;tiltRef.current=newTiltState();setPositionReady(false);setPhysicalPortrait(false);portraitSinceRef.current=null;setWebDirectionReady(platformNative);calibrationRef.current=noCalibration();setCalibration(noCalibration());
    const data=startTurn(matchRef.current);setTurnData(data);setSeconds(matchRef.current.duration);remainingMs.current=matchRef.current.duration*1000;setCountdown(3);setPhase('preparing');setScreen('round');
    const ok=await motionPermission();if(finishedRef.current){busyRef.current=false;return}setSensorOn(ok);if(ok)startSensorTimeout();
    await lockLandscape();await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:false}).catch(()=>{});
@@ -180,13 +183,13 @@ function AppContent(){
  }
  useEffect(()=>{
    if(screen!=='round')return;
-   if(phaseRef.current==='aligning'&&canStartLandscape(landscape,sensorStatus,positionReady)){startCountdown();return}
+   if(phaseRef.current==='aligning'&&canStartLandscape(landscape,sensorStatus,positionReady)&&(platformNative||sensorStatus!=='active'||webDirectionReady)){startCountdown();return}
    if((!landscape||physicalPortrait)&&['play','countdown'].includes(phaseRef.current)){
      if(phaseRef.current==='play'&&!turnRef.current?.card){finishRef.current();return}
      remainingMs.current=phaseRef.current==='play'?Math.max(0,deadlineRef.current-now()):(matchRef.current?.duration||60)*1000;
      clearClock();setFeedback(null);setPhase('paused');tiltRef.current=newTiltState();setPositionReady(false);
    }
- },[screen,phase,landscape,physicalPortrait,sensorStatus,positionReady]);
+ },[screen,phase,landscape,physicalPortrait,sensorStatus,positionReady,webDirectionReady]);
  function finish(){
    if(finishedRef.current)return;
    finishedRef.current=true;clearClock();clearTimeout(sensorTimerRef.current);setSensorOn(false);
@@ -217,21 +220,24 @@ function AppContent(){
  if(!storage.ready)return <SafeAreaView style={styles.safe}><StatusBar style="light"/><View style={styles.centered}>{logo}<Text style={styles.sectionTitle}>Charadas Express</Text></View></SafeAreaView>;
  if(screen==='round'){
    const needsRotation=!landscape||physicalPortrait;
-   const label=needsRotation?'Orientación horizontal':phase==='aligning'?'Colocá el teléfono en la frente':phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
-   const word=needsRotation?'Girá el teléfono':phase==='aligning'?'Listos…':phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
+   const needsWebCalibration=!platformNative&&phase==='aligning'&&sensorStatus==='active'&&!webDirectionReady;
+   const calibrationWord=!calibration.center?'Centro':!calibration.down?'Abajo':'Arriba';
+   const calibrationHint=!calibration.center?'Pantalla hacia el equipo, estable y horizontal.':!calibration.down?'Incliná la pantalla hacia el suelo y regresá al centro.':'Volvé al centro e incliná la pantalla hacia el cielo.';
+   const label=needsRotation?'Orientación horizontal':phase==='aligning'?(needsWebCalibration?'Calibración rápida (una vez)':'Colocá el teléfono en la frente'):phase==='preparing'?'Preparando teléfono':phase==='countdown'?'Preparados':phase==='paused'?'En pausa':feedback==='correct'?'Acierto':feedback==='passed'?'Pasada':'Adiviná la palabra';
+   const word=needsRotation?'Girá el teléfono':phase==='aligning'?(needsWebCalibration?calibrationWord:'Listos…'):phase==='countdown'?String(countdown):phase==='preparing'?'Preparados':phase==='paused'?'Pausa':feedback==='correct'?'Correcto':feedback==='passed'?'Siguiente':turn?.card||'Fin del mazo';
    const score=turn?.results.filter(x=>x.result==='correct').length||0;
    const progress=match?Math.max(0,Math.min(1,seconds/match.duration)):0;
    return <SafeAreaView style={[styles.safe,activeStyle]} edges={['left','right','top','bottom']}><StatusBar hidden style="light"/>{platformNative&&['aligning','countdown','play'].includes(phase)&&<KeepOn/>}
      <View style={styles.gameHeader}><View style={styles.gameTeam}><View style={[styles.teamDot,{backgroundColor:info?.team.color||C.accent}]}/><Text numberOfLines={1} style={styles.gameTeamName}>{info?.team.name||'Ronda'}</Text></View><Text style={styles.gameTimer} accessibilityLabel={'Tiempo restante '+formatTime(seconds)}>{formatTime(seconds)}</Text><View style={styles.scorePill}><FIcon name="checkmark-circle-outline" color={C.good} size={19}/><Text style={styles.scoreText}>{score}</Text></View><IconButton name={storage.prefs.sound?'volume-high-outline':'volume-mute-outline'} label={storage.prefs.sound?'Silenciar efectos':'Activar efectos'} onPress={()=>updatePref('sound',!storage.prefs.sound)}/><IconButton name="close" label="Terminar turno" onPress={()=>{if(!platformNative){finish();return}if(['aligning','countdown','preparing'].includes(phaseRef.current)){remainingMs.current=(matchRef.current?.duration||60)*1000;clearClock();setPhase('paused')}else if(phaseRef.current==='play'){remainingMs.current=Math.max(0,deadlineRef.current-now());clearClock();setPhase('paused')}Alert.alert('¿Terminar turno?','Se conservarán los aciertos.',[{text:'Continuar',style:'cancel',onPress:resume},{text:'Terminar',onPress:finish}])}}/></View>
      <View style={styles.progressTrack}><View style={[styles.progressFill,{width:(progress*100)+'%',backgroundColor:seconds<=10?C.bad:C.accent}]}/></View>
      <View style={styles.gameCenter}><Text style={styles.gameEyebrow}>{label.toUpperCase()}</Text><View style={styles.wordBox} onLayout={e=>setWordBox({width:e.nativeEvent.layout.width,height:e.nativeEvent.layout.height})}><Text adjustsFontSizeToFit minimumFontScale={.20} numberOfLines={width>height?4:6} style={[styles.gameWord,Platform.OS==='web'&&{overflowWrap:'anywhere',wordBreak:'break-word'},{fontSize:wordFontSize(wordBox.width,wordBox.height,word,width>height?4:6),color:resultColor}]}>{word}</Text></View>
-       {needsRotation?<Text style={styles.gameHint}>Girá 90° y sostené el teléfono horizontal. Si no gira la pantalla, desactivá el bloqueo de rotación.</Text>:phase==='aligning'?<Text style={styles.gameHint}>Sostené el teléfono horizontal, pantalla hacia el equipo, hasta que empiece la cuenta.</Text>:phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} disabled={!canStartLandscape(landscape,sensorStatus,positionReady)} icon="play" style={{minWidth:180}}/>:null}
+       {needsRotation?<Text style={styles.gameHint}>Girá 90° y sostené el teléfono horizontal. Si no gira la pantalla, desactivá el bloqueo de rotación.</Text>:phase==='aligning'?<><Text style={styles.gameHint}>{needsWebCalibration?calibrationHint:'Sostené el teléfono horizontal, pantalla hacia el equipo, hasta que empiece la cuenta.'}</Text>{needsWebCalibration&&<Button title="Jugar con botones" kind="secondary" icon="hand-left-outline" onPress={()=>{setSensorOn(false);setSensorStatus('buttons');setPositionReady(false)}}/>}</>:phase==='preparing'?<Text style={styles.gameHint}>Preparando orientación horizontal…</Text>:phase==='countdown'?<Text style={styles.gameHint}>Colocá el teléfono frente a la frente</Text>:phase==='paused'?<Button title="Continuar" onPress={resume} disabled={!canStartLandscape(landscape,sensorStatus,positionReady)} icon="play" style={{minWidth:180}}/>:null}
      </View>
      <View style={styles.gameActions}><Button title="Pasar" icon="arrow-up" kind="secondary" style={styles.gameAction} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('passed')}/><Button title="Acerté" icon="arrow-down" style={[styles.gameAction,{backgroundColor:C.good}]} disabled={needsRotation||phase!=='play'||!!feedback} onPress={()=>mark('correct')}/></View>
-     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?'Pantalla hacia el suelo: acierto. Hacia el cielo: pasar. Regresá al centro.':sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':platformNative?'Usá los botones. El sensor no está activo.':'Sin sensor: permití movimiento en Safari/Chrome o usá los botones.'}</Text>
+     <Text numberOfLines={2} style={styles.gameHint}>{sensorStatus==='active'?(!platformNative&&!webDirectionReady?'Calibrá ambos gestos primero; también podés jugar con botones.':'Pantalla hacia el suelo: acierto. Hacia el cielo: pasar. Regresá al centro.'):sensorStatus==='waiting'?'Esperando movimiento; podés usar los botones.':platformNative?'Usá los botones. El sensor no está activo.':'Sin sensor: permití movimiento en Safari/Chrome o usá los botones.'}</Text>
      </SafeAreaView>
  }
- if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?'Gestos verificados en horizontal.':sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono horizontal, con la pantalla hacia el equipo.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{browserAudio?.unlock();if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
+ if(screen==='calibration')return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Probar inclinación','Calibración en la posición de juego',closeCalibration)}{scroll(<><View style={styles.calibrationHero}><FIcon name="phone-landscape-outline" size={76} color={C.accent}/><Text style={styles.heroSmall}>Colocá el teléfono horizontal</Text><Text style={styles.centerMuted}>Sostené la pantalla hacia el equipo. Luego inclinala hacia el suelo y hacia el cielo, regresando al centro entre cada movimiento.</Text></View><Panel><View style={styles.calibrationRow}><FIcon name={calibration.center?'checkmark-circle':'radio-button-off'} color={calibration.center?C.good:C.muted}/><Text style={styles.textStrong}>Centro</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.down?'checkmark-circle':'radio-button-off'} color={calibration.down?C.good:C.muted}/><Text style={styles.textStrong}>Abajo: acierto</Text></View><View style={styles.calibrationRow}><FIcon name={calibration.up?'checkmark-circle':'radio-button-off'} color={calibration.up?C.good:C.muted}/><Text style={styles.textStrong}>Arriba: pasar</Text></View><Text style={[styles.sub,{color:calibration.up?C.good:C.muted}]}>{calibration.up?(platformNative?'Gestos verificados en horizontal.':'Gestos verificados y guardados en este navegador.'):sensorStatus==='denied'||sensorStatus==='unavailable'||sensorStatus==='buttons'?'No hay acceso al sensor. Podés jugar con los botones.':!calibration.center?'Mantené el teléfono horizontal, con la pantalla hacia el equipo.':!calibration.down?'Ahora incliná la pantalla hacia el suelo.':'Volvé al centro e incliná la pantalla al cielo.'}</Text></Panel><Button title="Probar sonido" kind="secondary" icon="volume-high-outline" onPress={()=>{browserAudio?.unlock();if(!prefsRef.current.sound)updatePref('sound',true);playSound('correct')}}/><Button title="Volver" icon="checkmark" onPress={closeCalibration}/></>)} </SafeAreaView>;
  if(screen==='turn'&&info)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Siguiente turno','Ronda '+info.round+' de '+info.total,()=>setScreen('home'))}{scroll(<><View style={[styles.turnHero,{borderColor:info.team.color}]}><View style={[styles.turnIcon,{backgroundColor:info.team.color}]}><FIcon name="people-outline" color={C.bg} size={36}/></View><Text style={styles.eyebrow}>LE TOCA A</Text><Text style={styles.teamHero}>{info.team.name}</Text><Text style={styles.centerMuted}>{match.category} · {match.duration} segundos</Text></View><Panel><Text style={styles.textStrong}>Cómo jugar este turno</Text><Text style={styles.sub}>Una persona sostiene el teléfono sobre la frente. Su equipo da pistas sin decir la palabra. Cambien de persona en la siguiente ronda.</Text></Panel>{board(true)}<Button title="Probar inclinación" kind="secondary" icon="phone-landscape-outline" onPress={()=>openCalibration('turn')}/></>)}<View style={styles.footer}><Button title="Empezar turno" icon="play" onPress={beginRound}/></View></SafeAreaView>;
  if(screen==='results'&&last)return <SafeAreaView style={styles.safe}><StatusBar style="light"/>{header('Resultado del turno','Ronda '+last.round+' · '+last.teamName)}{scroll(<><View style={styles.resultHero}><FIcon name="trophy-outline" color={C.accent} size={48}/><Text style={styles.bigScore}>{last.correct}</Text><Text style={styles.sectionTitle}>Aciertos</Text><Text style={styles.centerMuted}>{last.passed} {last.passed===1?'tarjeta pasada':'tarjetas pasadas'}</Text></View>{board(true)}<Section title="Tarjetas del turno"><Panel>{last.results.length?last.results.map((r,i)=><View style={styles.cardResult} key={i}><Text style={styles.resultWord}>{r.word}</Text><FIcon name={r.result==='correct'?'checkmark-circle':'arrow-forward-circle-outline'} color={r.result==='correct'?C.good:C.bad}/></View>):<Text style={styles.sub}>No se registraron tarjetas.</Text>}</Panel></Section></>)}<View style={styles.footer}><Button title={info?'Siguiente equipo':'Ver clasificación final'} icon={info?'arrow-forward':'trophy-outline'} onPress={()=>setScreen(info?'turn':'leaderboard')}/></View></SafeAreaView>;
  if(screen==='leaderboard'&&match){
