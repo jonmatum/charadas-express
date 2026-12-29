@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Charadas Express",
+    "slug": "charadas-express-native",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "requireFullScreen": true,
+      "bundleIdentifier": "com.jonmatum.charadasexpress"
+    },
+    "android": {
+      "package": "com.jonmatum.charadasexpress",
+      "adaptiveIcon": {
+        "backgroundColor": "#262650",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "charadas-express",
+    "plugins": [
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Charadas usa el movimiento del teléfono para pasar o acertar tarjetas."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8bc2684f-c564-42d5-8b65-b178f53bca3d"
+      }
+    },
+    "owner": "jonmatum"
+  }
+}
